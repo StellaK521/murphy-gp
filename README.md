@@ -5,12 +5,12 @@ A silly low-poly 3D kart racer that runs in the browser. Race computer drivers o
 **Play:** https://stellak521.github.io/murphy-gp/
 
 ## Features
-- Six cars that only look different: a unicycle, a burger, a giant poo, a vizsla, a dumpster truck and a surfboard. Everyone gets a random car each race.
+- Six cars that only look different: a snail, a burger, a giant poo, a vizsla, a dumpster truck and a surfboard. Everyone gets a random car each race.
 - Six characters to pick from: Greg, Alice, Jasper, Stella, Tessa and Murphy the vizsla.
 - Realistic-ish driving with grip, braking and racing lines, plus driving assists.
-- Power-ups: rockets, boosts, oil, float, jump, teleport, earthquake and a unicorn that carries rivals off.
+- Power-ups: rockets, boosts, oil, float, jump, teleport, earthquake, a unicorn that carries rivals off, lightning that strikes random rivals and a 10-second shield. You can hold two power-ups at once.
 - Ramps, tunnels, bridges over rivers, banked berms on the tightest corners, a waterfall you drive through, waterfalls beside the track, cheering crowds and a podium at the end.
-- Coins: 10 for a win, 5 for 2nd and 2 for 3rd. Spend them to unlock Silverstone (20) and Suzuka (30) and to buy trails (sparkly, green fart, red mist, water wave and flowers). Coins are saved in your browser.
+- Coins: 10 for a win, 5 for 2nd and 2 for 3rd. Spend them to unlock Silverstone (20) and Suzuka (30) to buy trails (sparkly, green fart, red mist, water wave and flowers), and to buy hats and face items for your character in Customization. Coins are saved in your browser.
 - Party mode: create a room, share the 4-letter code, and friends join from their own browsers.
 
 ## Controls

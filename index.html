@@ -7,7 +7,7 @@
 <meta name="description" content="Murphy GP: a silly 3D kart racer in your browser. Pick a character, get a random car, and race friends with rockets, ramps and earthquakes.">
 <meta property="og:title" content="Murphy GP">
 <meta property="og:description" content="A silly 3D kart racer. Create a party room, share the code and race your friends.">
-<meta name="claude:search" content="A low-poly 3D racing game in the browser with realistic grip, braking and racing lines, plus silly cars and items. Race computer drivers or friends in a party room around circuits based on the real Spa-Francorchamps and Silverstone layouts, in a random car: a unicycle, a burger, a giant poo, a vizsla dog, a dumpster truck or a surfboard, driven by one of six characters. Hit ramps, blast through a tunnel, fire rockets that spin rivals out, drop oil, boost, teleport ahead, or make a rival float away or jump.">
+<meta name="claude:search" content="A low-poly 3D racing game in the browser with realistic grip, braking and racing lines, plus silly cars and items. Race computer drivers or friends in a party room around circuits based on the real Spa-Francorchamps and Silverstone layouts, in a random car: a snail, a burger, a giant poo, a vizsla dog, a dumpster truck or a surfboard, driven by one of six characters. Hit ramps, blast through a tunnel, fire rockets that spin rivals out, drop oil, boost, teleport ahead, or make a rival float away or jump.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
@@ -26,6 +26,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 #spd small{display:block;font-weight:800;font-size:13px}
 #item{bottom:18px;left:16px;width:84px;height:84px;border-radius:18px;border:3px solid #fff;background:rgba(20,33,43,.45);display:grid;place-items:center;text-align:center;font:800 13px/1.1 Nunito,system-ui,sans-serif;padding:6px}
 #item svg{width:44px;height:44px;display:block;margin:0 auto 2px}
+#item2{bottom:18px;left:108px;width:56px;height:56px;border-radius:14px;border:3px solid rgba(255,255,255,.8);background:rgba(20,33,43,.45);display:grid;place-items:center;padding:4px}
+#item2 svg{width:34px;height:34px;display:block}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
 #map{position:fixed;right:12px;bottom:12px;width:170px;height:170px;pointer-events:none}
 #msg{top:28%;left:0;right:0;text-align:center;font:clamp(48px,10vw,96px)/1 'Lilita One',system-ui,sans-serif}
 #msg small{display:block;font:800 20px Nunito,system-ui,sans-serif;margin-top:8px}
@@ -43,6 +46,10 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .btnrow{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .go.alt{background:#14212b;box-shadow:0 6px 0 #000,0 12px 30px rgba(0,0,0,.3)}
 .homebar .go.alt{font-size:34px;padding:16px 40px}
+#cust{left:auto;right:16px;bottom:auto;top:50%;transform:translateY(-50%);width:min(380px,calc(100% - 24px))}
+#cust h2{margin-bottom:2px}#cust h3{font:900 15px Nunito,system-ui,sans-serif;color:#5b6b75;margin:10px 0 2px;text-transform:uppercase;letter-spacing:.06em}
+.trow .ic{flex:none;width:40px;font-size:26px;text-align:center}
+#custDone{margin-top:12px;width:100%}
 #trails{left:50%;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 24px))}
 #trails h2{margin-bottom:2px}.tsub{font-weight:800;color:#5b6b75;margin-bottom:12px}
 .trow{display:flex;align-items:center;gap:12px;width:100%;margin:6px 0;padding:8px 10px;border-radius:14px;border:2px solid #e3e9ed;background:#f6f9fb;cursor:pointer;font:800 16px Nunito,system-ui,sans-serif;color:#14212b;text-align:left;min-height:52px}
@@ -121,7 +128,7 @@ body.touch #touch{display:flex}
 <div id="tr" class="hud" hidden><b id="time">0:00.000</b><small id="last">Last –</small><small id="bestl">Best –</small></div>
 <div id="feed" class="hud"></div>
 <div id="spd" class="hud" hidden><span class="big" id="kmh">0</span><small>km/h</small></div>
-<div id="item" class="hud" hidden></div>
+<div id="item" class="hud" hidden></div><div id="item2" class="hud" hidden></div><div id="flash"></div>
 <canvas id="map" hidden></canvas>
 <div id="msg" class="hud"></div>
 <div id="roul" class="hud" hidden><span class="big" id="roulName"></span><small>is your ride</small></div>
@@ -131,7 +138,7 @@ body.touch #touch{display:flex}
   <p class="tag" id="tagline">Spa-Francorchamps · 3 laps · 6 racers</p>
   <div id="labels"></div>
   <div class="homebar">
-    <div class="btnrow"><button id="go" class="go">Race!</button><button id="partyBtn" class="go alt">Party</button><button id="charsBtn" class="go alt">Characters</button><button id="trailsBtn" class="go alt">Trails</button></div>
+    <div class="btnrow"><button id="go" class="go">Race!</button><button id="partyBtn" class="go alt">Party</button><button id="charsBtn" class="go alt">Characters</button><button id="trailsBtn" class="go alt">Trails</button><button id="custBtn" class="go alt">Customization</button></div>
     <div class="chips" id="trackChips"></div>
     <div id="coinBar"><span class="coin">●</span> <b id="coinN">0</b> coins</div>
     <div class="chips">
@@ -145,6 +152,12 @@ body.touch #touch{display:flex}
   <p class="tag" id="charYou"></p>
   <div id="charLbls"></div>
   <div class="charbar"><button id="charsDone" class="go">Done</button></div>
+</div>
+<div id="cust" class="panel" hidden>
+  <h2>Customization</h2>
+  <p class="tsub"><span class="coin">●</span> <span id="cCoins">0</span> coins · <span id="cWho"></span></p>
+  <div id="custList"></div>
+  <button id="custDone" class="go">Done</button>
 </div>
 <div id="trails" class="panel" hidden>
   <h2>Trails</h2>
@@ -747,8 +760,8 @@ for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, h = new THREE.Mes
 }
 
 /* ================= Cars (looks only: all share one set of physics) ================= */
-const CARS = ['unicycle', 'burger', 'poo', 'vizsla', 'truck', 'board'];
-const CAR_NAMES = { unicycle: 'The unicycle', burger: 'The burger', poo: 'Giant poo', vizsla: 'The vizsla', truck: 'Dumpster truck', board: 'The surfboard' };
+const CARS = ['snail', 'burger', 'poo', 'vizsla', 'truck', 'board'];
+const CAR_NAMES = { snail: 'The snail', burger: 'The burger', poo: 'Giant poo', vizsla: 'The vizsla', truck: 'Dumpster truck', board: 'The surfboard' };
 const DRIVERS = ['greg', 'alice', 'jasper', 'stella', 'tessa', 'murphy'];
 const DRIVER_NAMES = { greg: 'Greg', alice: 'Alice', jasper: 'Jasper', stella: 'Stella', tessa: 'Tessa', murphy: 'Murphy' };
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -764,8 +777,36 @@ function eyes(parent, x, y, z, s = 1) {
   for (const sx of [-1, 1]) { mesh(S(.16 * s), 0xffffff, sx * x, y, z, parent); mesh(S(.08 * s), 0x111111, sx * x, y, z + .12 * s, parent); }
 }
 // the drivers: chunky low-poly people (and one dog), sitting with hips at y=0
-const SEAT = { unicycle: [2.12, -.05], burger: [2.02, -.35], poo: [2.5, -.1], vizsla: [1.42, -.45], truck: [1.0, 1.35], board: [.69, -.1] };
-function buildDriver(id, stand) {
+const SEAT = { snail: [2.42, -.4], burger: [2.02, -.35], poo: [2.5, -.1], vizsla: [1.42, -.45], truck: [1.0, 1.35], board: [.69, -.1] };
+// customization: hats and face items bought with coins, worn by your character
+const COS_ITEMS = {
+  party: { slot: 'head', name: 'Party hat', price: 6, icon: '🎉' }, beanie: { slot: 'head', name: 'Bobble hat', price: 8, icon: '🧶' },
+  cowboy: { slot: 'head', name: 'Cowboy hat', price: 12, icon: '🤠' }, pirate: { slot: 'head', name: 'Pirate hat', price: 15, icon: '🏴‍☠️' }, crown: { slot: 'head', name: 'Crown', price: 20, icon: '👑' },
+  shades: { slot: 'face', name: 'Sunglasses', price: 8, icon: '🕶️' }, hearts: { slot: 'face', name: 'Heart glasses', price: 12, icon: '😍' },
+  tache: { slot: 'face', name: 'Moustache', price: 6, icon: '🥸' }, clown: { slot: 'face', name: 'Clown nose', price: 5, icon: '🤡' }
+};
+let myCos = { head: null, face: null }, OWNED_COS = [];
+try { const o = JSON.parse(localStorage.getItem('murphy-cos-owned') || '[]'); if (Array.isArray(o)) OWNED_COS = o.filter(k => COS_ITEMS[k]); const c = JSON.parse(localStorage.getItem('murphy-cos') || '{}'); for (const sl of ['head', 'face']) if (OWNED_COS.includes(c[sl]) && COS_ITEMS[c[sl]].slot === sl) myCos[sl] = c[sl]; } catch (e) {}
+function saveCos() { try { localStorage.setItem('murphy-cos-owned', JSON.stringify(OWNED_COS)); localStorage.setItem('murphy-cos', JSON.stringify(myCos)); } catch (e) {} }
+const cosArr = c => c ? [c.head || 0, c.face || 0] : 0;
+const cosObj = a => Array.isArray(a) ? { head: COS_ITEMS[a[0]] ? a[0] : null, face: COS_ITEMS[a[1]] ? a[1] : null } : null;
+function addCos(d, id, cos) {
+  const hy = d.userData.headY, dog = id === 'murphy';
+  const top = hy + (id === 'tessa' ? .27 : dog ? .17 : .2), fy = dog ? hy + .07 : hy + .03, fz = dog ? .24 : .2;
+  const hd = cos.head;
+  if (hd === 'party') { const c = mesh(new THREE.ConeGeometry(.15, .4, 12), 0xff4fa3, 0, top + .17, 0, d); c.rotation.z = .15; for (const k of [0, 1, 2]) mesh(new THREE.TorusGeometry(.13 - k * .04, .018, 5, 12), 0xffd23f, -.02 * k, top + .05 + k * .1, 0, d).rotation.x = Math.PI / 2; mesh(S(.055, 8, 6), 0xffd23f, -.06, top + .37, 0, d); }
+  else if (hd === 'beanie') { const b = mesh(new THREE.SphereGeometry(.235, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe8202a, 0, top - .14, 0, d); b.scale.y = 1.25; mesh(new THREE.CylinderGeometry(.245, .245, .08, 14), 0xf5f5f5, 0, top - .1, 0, d); mesh(S(.08, 8, 6), 0xf5f5f5, 0, top + .17, 0, d); }
+  else if (hd === 'cowboy') { mesh(new THREE.CylinderGeometry(.42, .42, .03, 18), 0x8b5a2b, 0, top - .03, 0, d); mesh(new THREE.CylinderGeometry(.17, .21, .24, 12), 0x8b5a2b, 0, top + .1, 0, d); mesh(new THREE.CylinderGeometry(.215, .215, .05, 12), 0x3a2414, 0, top + .01, 0, d); }
+  else if (hd === 'pirate') { const h = mesh(B(.62, .22, .14), 0x1d1d1f, 0, top + .06, 0, d); for (const sx of [-1, 1]) { const t = mesh(new THREE.ConeGeometry(.08, .2, 4), 0x1d1d1f, sx * .32, top + .1, 0, d); t.rotation.z = -sx * 1.1; } mesh(S(.045, 8, 6), 0xffffff, 0, top + .08, .075, d); }
+  else if (hd === 'crown') { mesh(new THREE.CylinderGeometry(.2, .19, .13, 12), 0xffc928, 0, top + .03, 0, d); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; mesh(new THREE.ConeGeometry(.045, .12, 4), 0xffc928, Math.sin(a) * .18, top + .15, Math.cos(a) * .18, d); } for (const [x, c] of [[0, 0xe8202a], [-.1, 0x2f80ed], [.1, 0x27ae60]]) mesh(S(.03, 6, 5), c, x, top + .03, .19, d); }
+  const fc = cos.face;
+  if (fc === 'shades') { mesh(B(.44, .035, .04), 0x111111, 0, fy + .02, fz + .02, d); for (const sx of [-1, 1]) mesh(B(.16, .11, .03), 0x111111, sx * .09, fy, fz + .03, d); }
+  else if (fc === 'hearts') { for (const sx of [-1, 1]) { for (const hx of [-.03, .03]) mesh(S(.045, 8, 6), 0xff3b7f, sx * .09 + hx, fy + .02, fz + .03, d); const c = mesh(new THREE.ConeGeometry(.07, .08, 4), 0xff3b7f, sx * .09, fy - .035, fz + .03, d); c.rotation.z = Math.PI; } mesh(B(.06, .02, .02), 0xff3b7f, 0, fy + .03, fz + .03, d); }
+  else if (fc === 'tache') { const my = dog ? hy - .03 : hy - .07, mz = dog ? .47 : .19; for (const sx of [-1, 1]) { const m = mesh(B(.14, .045, .04), 0x4a2a14, sx * .06, my, mz, d); m.rotation.z = sx * .25; } }
+  else if (fc === 'clown') mesh(S(.07, 10, 8), 0xff1a1a, 0, dog ? hy + .01 : hy - .03, dog ? .5 : .21, d);
+}
+function buildDriver(id, stand, cos) { const d = buildDriver0(id, stand); if (cos) addCos(d, id, cos); return d; }
+function buildDriver0(id, stand) {
   const d = new THREE.Group(), skin = 0xf1c7a5;
   const cfg = { greg: [1.32, 1, 0x2c3e66, 0x3b3f46], alice: [.82, 1.5, 0xe84f9a, 0x2f80ed], jasper: [1.08, .5, 0x27ae60, 0x30363d], stella: [1.05, 1, 0x1d1d1f, 0x2c3e66], tessa: [1.05, 1, 0xffd23f, 0x14212b], murphy: [1, 1, 0xc2662b, 0xc2662b] }[id] || [1, 1, 0x888888, 0x444444];
   const [h, w, top, legC] = cfg, lim = id === 'jasper' ? .07 : .13;
@@ -815,16 +856,27 @@ function buildDriver(id, stand) {
   if (id === 'greg') mesh(B(.04, .04, .06), 0xe0a98a, 0, headY - .01, .2, d);
   d.userData.headY = headY; d.userData.h = h; return d;
 }
-function buildCar(type, driver) {
+function buildCar(type, driver, cos) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const W = [];
-  if (type === 'unicycle') {
-    const red = 0xe8202a, chrome = 0xc9d3dc, blk = 0x1d1d1f;
-    W.push(wheel(.85, .3, 0, 0, body));
-    for (const sx of [-1, 1]) { mesh(B(.07, 1.2, .07), red, sx * .2, 1.45, 0, body); mesh(B(.06, .06, .34), chrome, sx * .3, .85, sx * .17, body); mesh(B(.22, .05, .12), blk, sx * .4, .85, sx * .33, body); }
-    mesh(B(.46, .08, .1), red, 0, 2.03, 0, body);
-    const seat = mesh(S(.25, 10, 6), blk, 0, 2.1, -.05, body); seat.scale.set(.9, .35, 1.5);
-    const flag = mesh(B(.02, 1.4, .02), 0xdddddd, -.32, 2.5, -.4, body); mesh(B(.02, .3, .45), 0xffd23f, -.32, 3.05, -.62, body);
+  if (type === 'snail') { // a big friendly snail with a spiral shell; the driver rides on top
+    const skinC = 0xc9c27a, shellC = 0xd9822b, spiralC = 0x7a3d12;
+    const foot = mesh(S(.75, 14, 10), skinC, 0, .55, .15, body); foot.scale.set(1.05, .55, 2.4);
+    const neck = mesh(new THREE.CylinderGeometry(.36, .5, .9, 10), skinC, 0, .95, 1.35, body); neck.rotation.x = .35;
+    mesh(S(.45, 12, 10), skinC, 0, 1.45, 1.6, body);
+    for (const sx of [-1, 1]) {
+      const st = mesh(new THREE.CylinderGeometry(.05, .07, .75, 6), skinC, sx * .2, 2.1, 1.62, body); st.rotation.z = -sx * .25;
+      mesh(S(.15, 10, 8), 0xffffff, sx * .3, 2.5, 1.66, body); mesh(S(.075, 8, 6), 0x1a1a1a, sx * .3, 2.5, 1.79, body);
+    }
+    const smile = mesh(new THREE.TorusGeometry(.17, .035, 6, 10, Math.PI), 0x5a4a1a, 0, 1.38, 2.0, body); smile.rotation.z = Math.PI;
+    for (const sx of [-1, 1]) mesh(S(.07, 6, 5), 0xff8fa3, sx * .28, 1.4, 1.95, body);
+    const shell = mesh(S(1.05, 18, 14), shellC, 0, 1.45, -.35, body); shell.scale.set(.85, 1, 1);
+    for (const sx of [-1, 1]) { // a spiral groove on each side of the shell
+      const pts = [];
+      for (let k = 0; k <= 90; k++) { const th = k / 90 * Math.PI * 5, r = .98 * (1 - k / 98), x = sx * (.89 * Math.sqrt(Math.max(0, 1 - (r / 1.05) ** 2)) + .02); pts.push(new THREE.Vector3(x, 1.45 + r * Math.sin(th), -.35 + r * Math.cos(th))); }
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, .06, 5), spiralC, 0, 0, 0, body);
+    }
+    W.push(wheel(.3, .26, .72, 1.05, g, 1), wheel(.3, .26, -.72, 1.05, g, 1), wheel(.32, .28, .72, -1.15, g), wheel(.32, .28, -.72, -1.15, g));
   } else if (type === 'burger') {
     const L = (g2, col, y, sx = 1, sz = 1.3) => { const m = mesh(g2, col, 0, y, 0, body); m.scale.set(sx, 1, sz); return m; };
     L(new THREE.CylinderGeometry(1.12, 1.0, .45, 18), 0xd99a4e, .72);                       // bottom bun
@@ -882,10 +934,11 @@ function buildCar(type, driver) {
     W.push(wheel(.45, .38, .95, 1.4, g, 1), wheel(.45, .38, -.95, 1.4, g, 1), wheel(.45, .38, .95, -1.25, g), wheel(.45, .38, -.95, -1.25, g));
   }
   let drv = null;
-  if (driver) { const st = type === 'board', d = drv = buildDriver(driver, st), [sy, sz] = SEAT[type]; d.scale.setScalar(1.3); d.position.set(0, st ? sy + 1.04 * ({ greg: 1.32, alice: .82, jasper: 1.08 }[driver] || 1) : sy, sz); if (st) d.rotation.y = -.9; body.add(d); }
+  if (driver) { const st = type === 'board', d = drv = buildDriver(driver, st, cos), [sy, sz] = SEAT[type]; d.scale.setScalar(1.3); d.position.set(0, st ? sy + 1.04 * ({ greg: 1.32, alice: .82, jasper: 1.08 }[driver] || 1) : sy, sz); if (st) d.rotation.y = -.9; body.add(d); }
   const flame = new THREE.Mesh(new THREE.ConeGeometry(.3, 1.4, 6), new THREE.MeshBasicMaterial({ color: 0xff8a1f })); flame.rotation.x = -Math.PI / 2; flame.position.set(0, .7, -2.6); flame.visible = false; g.add(flame);
   scene.add(g);
-  return { g, body, wheels: W, flame, drv };
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(2.4, 18, 12), new THREE.MeshBasicMaterial({ color: 0x6fc3ff, transparent: true, opacity: .28, depthWrite: false })); bubble.position.y = 1.5; bubble.visible = false; g.add(bubble);
+  return { g, body, wheels: W, flame, drv, bubble };
 }
 
 /* ================= Car physics =================
@@ -1084,9 +1137,11 @@ function trailFx(c, sp, dt) {
 }
 
 /* ================= Items ================= */
-const ITEMS = ['rocket', 'boost', 'oil', 'float', 'jump', 'tp', 'quake', 'unicorn'];
-const ITEM_NAME = { rocket: 'Rocket', boost: 'Boost', oil: 'Oil slick', float: 'Float', jump: 'Jump', tp: 'Teleport', quake: 'Earthquake', unicorn: 'Unicorn' };
+const ITEMS = ['rocket', 'boost', 'oil', 'float', 'jump', 'tp', 'quake', 'unicorn', 'lightning', 'shield'];
+const ITEM_NAME = { rocket: 'Rocket', boost: 'Boost', oil: 'Oil slick', float: 'Float', jump: 'Jump', tp: 'Teleport', quake: 'Earthquake', unicorn: 'Unicorn', lightning: 'Lightning', shield: 'Shield' };
 const ITEM_SVG = {
+  lightning: '<svg viewBox="0 0 44 44"><path d="M14 8c-5 0-8 3-8 7 0 3 2 6 6 6h20c4 0 6-3 6-6 0-4-3-6-6-6-1-3-4-5-8-5-4 0-7 2-10 4z" fill="#cfd6df"/><path d="M24 20l-9 12h7l-4 10 12-14h-7l4-8z" fill="#ffd23f" stroke="#ff8a1f" stroke-width="1.5"/></svg>',
+  shield: '<svg viewBox="0 0 44 44"><path d="M22 3l16 6v11c0 10-7 18-16 21C13 38 6 30 6 20V9z" fill="#2f80ed" stroke="#fff" stroke-width="2"/><path d="M22 9l10 4v7c0 7-4 12-10 14z" fill="#8fd0ff"/></svg>',
   rocket: '<svg viewBox="0 0 44 44"><path d="M22 3c7 6 9 15 7 25H15c-2-10 0-19 7-25z" fill="#e8202a"/><circle cx="22" cy="17" r="4" fill="#fff"/><path d="M15 28l-6 8h8zM29 28l6 8h-8z" fill="#ffd23f"/><path d="M18 30h8l-4 11z" fill="#ff8a1f"/></svg>',
   boost: '<svg viewBox="0 0 44 44"><path d="M25 2L9 25h11l-3 17 18-25H24z" fill="#ffd23f" stroke="#ff8a1f" stroke-width="2"/></svg>',
   oil: '<svg viewBox="0 0 44 44"><ellipse cx="22" cy="31" rx="17" ry="8" fill="#1d1d1f"/><path d="M22 4c5 8 8 12 8 17a8 8 0 0 1-16 0c0-5 3-9 8-17z" fill="#2b2b33"/><ellipse cx="18" cy="20" rx="2" ry="3" fill="#7d8b99"/></svg>',
@@ -1166,7 +1221,7 @@ function updateItems(dt) {
     b.m.rotation.y += dt * 1.6; b.m.rotation.x += dt * .7; b.m.position.y = 1.1 + Math.sin(T * 2 + b.m.position.x) * .2;
     if (b.t > 0) { b.t -= dt; b.m.visible = b.t <= 0; continue; }
     for (const c of cars) {
-      if (c.item || c.roul > 0 || c.y > 3 || (c.x - b.m.position.x) ** 2 + (c.z - b.m.position.z) ** 2 > 6.5) continue;
+      if ((c.item && c.item2) || c.roul > 0 || c.y > 3 || (c.x - b.m.position.x) ** 2 + (c.z - b.m.position.z) ** 2 > 6.5) continue;
       b.t = 3; b.m.visible = false; c.roul = .9;
       for (let k = 0; k < 14; k++) emit(b.m.position.x, 1.2, b.m.position.z, rnd(-4, 4), rnd(1, 5), rnd(-4, 4), .5, [1, 1, 1]);
       break;
@@ -1194,13 +1249,27 @@ function updateItems(dt) {
   for (let k = oils.length - 1; k >= 0; k--) {
     const o = oils[k]; o.life -= dt;
     for (const c of cars) if (!c.remote && !c.air && (c !== o.owner || o.age > 1.5)) if ((c.x - o.m.position.x) ** 2 + (c.z - o.m.position.z) ** 2 < 6.5 && c.slick <= 0) {
-      c.slick = 1.3; c.r += (Math.random() < .5 ? -1 : 1) * 2.2; o.life = 0;
-      feed(c, 'hit an oil slick'); netEvent({ k: 'oh', id: o.id });
+      o.life = 0; netEvent({ k: 'oh', id: o.id });
+      if (c.shield > 0) shieldBlock(c); else { c.slick = 1.3; c.r += (Math.random() < .5 ? -1 : 1) * 2.2; feed(c, 'hit an oil slick'); }
     }
     o.age += dt;
     if (o.life <= 0) { scene.remove(o.m); oils.splice(k, 1); }
   }
 }
+// lightning bolts: a jagged line of glowing boxes from the clouds down to the car
+const bolts = [], boltM = new THREE.MeshBasicMaterial({ color: 0xfff27a }), boltGlow = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: .35, depthWrite: false });
+function makeBolt(t) {
+  const g = new THREE.Group(); let px = t.x + rnd(-6, 6), py = 48, pz = t.z + rnd(-6, 6);
+  for (let k = 1; k <= 9; k++) {
+    const f = k / 9, nx2 = lerp(px, t.x, .45) + (k < 9 ? rnd(-2.2, 2.2) : 0), ny = lerp(48, t.y + 1.2, f), nz2 = lerp(pz, t.z, .45) + (k < 9 ? rnd(-2.2, 2.2) : 0);
+    const len = Math.hypot(nx2 - px, ny - py, nz2 - pz), mid = new THREE.Vector3((px + nx2) / 2, (py + ny) / 2, (pz + nz2) / 2);
+    for (const [m, w] of [[boltM, .32], [boltGlow, 1.1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, w, len), m); b.position.copy(mid); b.lookAt(nx2, ny, nz2); g.add(b); }
+    px = nx2; py = ny; pz = nz2;
+  }
+  scene.add(g); return { g, life: .5 };
+}
+function updateBolts(dt) { for (let k = bolts.length - 1; k >= 0; k--) { const b = bolts[k]; b.life -= dt; b.g.visible = b.life > .25 || Math.random() < .6; if (b.life <= 0) { scene.remove(b.g); bolts.splice(k, 1); } } }
+function flash(a = .85) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = a; requestAnimationFrame(() => { f.style.transition = 'opacity .5s'; f.style.opacity = 0; }); }
 function itemFx(ev) {
   const o = carByKey(ev.o), t = carByKey(ev.t);
   if (ev.k === 'tp') {
@@ -1212,7 +1281,21 @@ function itemFx(ev) {
     const t = carByKey(ev.t); if (!t) return;
     feed(null, (o ? o.name : 'Someone') + "'s unicorn grabbed " + t.name + '!');
     unicorns.push({ t, g: buildUnicorn(), time: 0 });
-    if (!t.remote) { t.liftT = .001; if (t.human) msg('Unicorn!', 'Hold on tight…', 1.6); }
+    if (!t.remote) { if (t.shield > 0) shieldBlock(t); else { t.liftT = .001; if (t.human) msg('Unicorn!', 'Hold on tight…', 1.6); } }
+    return;
+  }
+  if (ev.k === 'l') {
+    const hits = (ev.ts || []).map(carByKey).filter(Boolean);
+    feed(null, (o ? o.name : 'Someone') + "'s lightning struck " + hits.map(h => h.name).join(' and ') + '!');
+    for (const t of hits) {
+      bolts.push(makeBolt(t));
+      for (let n = 0; n < 30; n++) emit(t.x + rnd(-1, 1), t.y + rnd(.3, 2), t.z + rnd(-1, 1), rnd(-5, 5), rnd(2, 7), rnd(-5, 5), rnd(.3, .6), SPARK);
+      if (t.remote) continue;
+      if (t.shield > 0) { shieldBlock(t); continue; }
+      t.spin = Math.max(t.spin, 1.3); t.vx *= .45; t.vz *= .45;
+      if (t.human) { msg('Zapped!', o ? o.name + "'s lightning got you" : '', 1.4); shake = .7; flash(); }
+    }
+    if (hits.some(h => h.human) || (o && o.human)) flash(.35);
     return;
   }
   if (ev.k === 'q') { // shakes every rival: they bounce about and lose grip for a moment
@@ -1221,6 +1304,7 @@ function itemFx(ev) {
       if (c === o) continue;
       for (let n = 0; n < 12; n++) emit(c.x + rnd(-2, 2), .3, c.z + rnd(-2, 2), rnd(-3, 3), rnd(1, 4), rnd(-3, 3), rnd(.5, 1), DIRT);
       if (c.remote) continue;
+      if (c.shield > 0) { shieldBlock(c); continue; }
       c.quake = 2.2; if (c.human) { msg('Earthquake!', o ? o.name + ' shook the ground' : '', 1.6); shake = 1.2; }
     }
     if (o && o.human) shake = Math.max(shake, .4);
@@ -1230,6 +1314,7 @@ function itemFx(ev) {
   for (let n = 0; n < 30; n++) emit(t.x + rnd(-1, 1), rnd(.3, 2), t.z + rnd(-1, 1), rnd(-3, 3), rnd(2, 6), rnd(-3, 3), .7, ev.k === 'f' ? [.75, .5, 1] : [.4, .9, .5]);
   feed(null, (o ? o.name : 'Someone') + (ev.k === 'f' ? ' made ' + t.name + ' float away' : ' made ' + t.name + ' jump'));
   if (t.remote) return; // the player who owns that car applies the effect
+  if (t.shield > 0) { shieldBlock(t); return; }
   if (ev.k === 'f') { t.float = 2.2; t.air = true; if (t.human) { msg('Floating!', o ? o.name + ' got you' : '', 1.4); } }
   else if (!t.air) { t.air = true; t.vy3 = 7.5; if (t.human) { msg('Boing!', '', 1); shake = .3; } }
 }
@@ -1267,18 +1352,24 @@ function updateUnicorns(dt) {
     if (t > 3.9) { scene.remove(u.g); unicorns.splice(k, 1); }
   }
 }
-function spinOut(c, why) { if (c.spin > 0) return; c.spin = 1.5; feed(null, why); if (c.human) { msg('Spun out!', '', 1.2); shake = .6; } }
+function shieldBlock(c) { for (let n = 0; n < 24; n++) emit(c.x + rnd(-1.5, 1.5), c.y + rnd(.5, 2.5), c.z + rnd(-1.5, 1.5), rnd(-4, 4), rnd(1, 4), rnd(-4, 4), .5, [.55, .85, 1]); if (c.human) msg('Blocked!', 'Your shield saved you', 1); }
+function spinOut(c, why) { if (c.shield > 0) { shieldBlock(c); return; } if (c.spin > 0) return; c.spin = 1.5; feed(null, why); if (c.human) { msg('Spun out!', '', 1.2); shake = .6; } }
 // leaders mostly get defensive items, the back of the pack gets the big ones
 function rollItem(last) {
-  const w = { rocket: .16 + .22 * last, boost: .2, oil: .2 - .12 * last, float: .06 + .16 * last, jump: .14, tp: .03 + .2 * last, quake: .03 + .14 * last, unicorn: .03 + .15 * last };
+  const w = { rocket: .16 + .22 * last, boost: .2, oil: .2 - .12 * last, float: .06 + .16 * last, jump: .14, tp: .03 + .2 * last, quake: .03 + .14 * last, unicorn: .03 + .15 * last, lightning: .02 + .14 * last, shield: .13 - .06 * last };
   let r = Math.random() * Object.values(w).reduce((a, b) => a + b);
   for (const k in w) { r -= w[k]; if (r <= 0) return k; }
   return 'boost';
 }
 function useItem(c) {
   if (!c.item || c.spin > 0 || G.phase !== 'race') return;
-  const it = c.item; c.item = null;
+  const it = c.item; c.item = c.item2 || null; c.item2 = null; // the second slot moves up
   if (it === 'rocket') fireRocket(c);
+  else if (it === 'shield') { c.shield = 10; feed(c, 'put up a shield'); if (c.human) msg('Shield!', 'Nothing can hit you for 10 seconds', 1.4); }
+  else if (it === 'lightning') { // strikes random rivals: they spin and lose most of their speed
+    const pool = cars.filter(o => o !== c && !o.finished).sort(() => Math.random() - .5).slice(0, 2);
+    if (pool.length) { const ev = { k: 'l', o: c.key, ts: pool.map(o => o.key) }; itemFx(ev); netEvent(ev); }
+  }
   else if (it === 'boost') { c.boost = 1.8; feed(c, 'boosted'); }
   else if (it === 'float') { // lifts a random rival off the ground
     const pool = cars.filter(o => o !== c && !o.finished), t = pool[Math.floor(Math.random() * pool.length)];
@@ -1316,10 +1407,10 @@ function drawChars() {
   for (const f of charFigs) f.el.classList.toggle('on', f.id === myDriver);
 }
 function openChars() {
-  clearShowcase(); show('home', false); show('trails', false); show('chars', true); G.phase = 'chars';
+  clearShowcase(); show('home', false); show('trails', false); show('cust', false); show('chars', true); G.phase = 'chars';
   const i = N - 110;
   DRIVERS.forEach((id, k) => {
-    const h = { greg: 1.32, alice: .82, jasper: 1.08 }[id] || 1, fig = buildDriver(id, true), g = new THREE.Group(), SC = 1.7;
+    const h = { greg: 1.32, alice: .82, jasper: 1.08 }[id] || 1, fig = buildDriver(id, true, id === myDriver ? myCos : null), g = new THREE.Group(), SC = 1.7;
     fig.scale.setScalar(SC); fig.position.y = .8 * h * SC; fig.rotation.order = 'YXZ'; g.add(fig);
     const lat = (k - 2.5) * 2.8; g.position.set(cx[i] + nx[i] * lat, 0, cz[i] + nz[i] * lat); g.rotation.y = Math.atan2(tx[i], tz[i]);
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(.85, .95, .12, 20), lam(0xffffff)); pad.position.y = .06; g.add(pad);
@@ -1427,11 +1518,12 @@ function placeCharLabels(dt) {
 }
 try { showLine = localStorage.getItem('spinout-line') === '1'; tcOn = localStorage.getItem('spinout-tc') !== '0'; } catch (e) {}
 $('optLine').checked = showLine; $('optTC').checked = tcOn; rlMesh.visible = showLine;
-function newCar(type, name, slot, human, driver) {
+function newCar(type, name, slot, human, driver, cos) {
   const row = Math.floor(slot / 2), side = slot % 2 ? 1 : -1;
   const i = wi(N - 6 - row * 5), lat = side * 3.2;
-  const vis = buildCar(type, driver);
-  const c = { type, name, human, vis, driver, trail: human ? myTrail : null, idx: i, x: cx[i] + nx[i] * lat, z: cz[i] + nz[i] * lat, psi: Math.atan2(tx[i], tz[i]), vx: 0, vz: 0, r: 0, ax: 0,
+  if (human) cos = myCos;
+  const vis = buildCar(type, driver, cos);
+  const c = { type, name, human, vis, driver, cos, trail: human ? myTrail : null, idx: i, x: cx[i] + nx[i] * lat, z: cz[i] + nz[i] * lat, psi: Math.atan2(tx[i], tz[i]), vx: 0, vz: 0, r: 0, ax: 0,
     thr: 0, brk: 0, steer: 0, lat, lap: 0, prog: 0, lastIdx: i, half: true, finished: false, finishT: 0, item: null, roul: 0, boost: 0, spin: 0, slick: 0,
     fyr: 0, slipR: 0, slipF: 0, wheelspin: 0, speed: 0, delta: 0, tc: human ? tcOn : true, skill: rnd(.9, .97), bias: 0, biasT: 0, aiItemT: rnd(1, 3),
     lapStart: 0, lastLap: 0, bestLap: 0, wheelRot: 0, hit: 0, key: 'local:' + slot, remote: false, y: 0, vy3: 0, air: false, float: 0, quake: 0, liftT: 0, lift: 0 };
@@ -1463,15 +1555,15 @@ function setupRace() {
 function startRace() {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   setupRace();
-  show('home', false); show('end', false); show('trails', false); clearShowcase();
+  show('home', false); show('end', false); show('trails', false); show('cust', false); clearShowcase();
   G.phase = 'roulette'; G.t = 0;
   show('roul', true);
 }
 function restartRace() {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  const keep = cars.map(c => [c.type, c.name, c.human, c.driver]);
+  const keep = cars.map(c => [c.type, c.name, c.human, c.driver, c.cos]);
   clearRace();
-  keep.forEach(([type, name, human, drv], s) => cars.push(newCar(type, name, s, human, drv)));
+  keep.forEach(([type, name, human, drv, cs], s) => cars.push(newCar(type, name, s, human, drv, cs)));
   me = cars.find(c => c.human); G.finishOrder = []; G.paid = false; G.prize = 0; G.t = 0; hud();
   show('end', false); $('msg').textContent = ''; $('feed').textContent = '';
   beginCountdown();
@@ -1481,7 +1573,7 @@ function buildShowcase() {
   clearShowcase();
   const i = N - 110;
   CARS.forEach((type, k) => {
-    const v = buildCar(type, DRIVERS[k]), lat = (k - 2.5) * 3.1;
+    const v = buildCar(type, DRIVERS[k], DRIVERS[k] === myDriver ? myCos : null), lat = (k - 2.5) * 3.1;
     v.g.position.set(cx[i] + nx[i] * lat, 0, cz[i] + nz[i] * lat); v.g.rotation.y = Math.atan2(tx[i], tz[i]);
     showcase.push(v);
     const el = document.createElement('span'); el.className = 'lbl'; el.textContent = CAR_NAMES[type]; $('labels').append(el); v.label = el; v.driver = DRIVERS[k];
@@ -1498,7 +1590,7 @@ function placeLabels() {
 }
 function beginCountdown() {
   show('roul', false); G.phase = 'count'; G.countdown = 4.2;
-  for (const id of ['tl', 'tr', 'spd', 'item', 'map']) show(id, true);
+  for (const id of ['tl', 'tr', 'spd', 'item', 'item2', 'map']) show(id, true);
   show('restart', !NET.active || NET.host); show('homeBtn', true);
   drawItem();
 }
@@ -1513,8 +1605,10 @@ const fmtT = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':'
 const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 function drawItem() {
   const el = $('item');
-  if (me.roul > 0) { const it = ITEMS[Math.floor(T * 12) % ITEMS.length]; el.innerHTML = ITEM_SVG[it]; return; }
+  const spin = ITEM_SVG[ITEMS[Math.floor(T * 12) % ITEMS.length]], el2 = $('item2');
+  if (me.roul > 0 && !me.item) { el.innerHTML = spin; el2.innerHTML = ''; return; }
   el.innerHTML = me.item ? ITEM_SVG[me.item] + ITEM_NAME[me.item] : '<span style="opacity:.7">No item</span>';
+  el2.innerHTML = me.roul > 0 ? spin : me.item2 ? ITEM_SVG[me.item2] : '';
 }
 
 /* ================= Party mode (online) =================
@@ -1608,8 +1702,8 @@ const r2 = v => Math.round(v * 100) / 100;
 function sendState(force) {
   if (!NET.room) return;
   const now = performance.now(); if (!force && now - NET.lastSend < 70) return; NET.lastSend = now;
-  const own = NET.active ? cars.filter(c => !c.remote).map(c => [c.key, r2(c.x), r2(c.z), r2(c.psi), r2(c.speed), r2(c.steer), c.lap, r2(c.prog), c.finished ? r2(c.finishT) : 0, c.spin > 0 ? 1 : 0, c.boost > 0 ? 1 : 0, c.bestLap ? r2(c.bestLap) : 0, r2(c.y), c.float > 0 ? 1 : 0]) : [];
-  const s = { n: NET.name, d: myDriver, tl: myTrail, tr: TRACK_ID, h: NET.host ? 1 : 0, j: NET.joined, rid: NET.raceId, c: own, ev: NET.events.map(({ ts, ...e }) => e) };
+  const own = NET.active ? cars.filter(c => !c.remote).map(c => [c.key, r2(c.x), r2(c.z), r2(c.psi), r2(c.speed), r2(c.steer), c.lap, r2(c.prog), c.finished ? r2(c.finishT) : 0, c.spin > 0 ? 1 : 0, c.boost > 0 ? 1 : 0, c.bestLap ? r2(c.bestLap) : 0, r2(c.y), c.float > 0 ? 1 : 0, c.shield > 0 ? 1 : 0]) : [];
+  const s = { n: NET.name, d: myDriver, tl: myTrail, cs: cosArr(myCos), tr: TRACK_ID, h: NET.host ? 1 : 0, j: NET.joined, rid: NET.raceId, c: own, ev: NET.events.map(({ ts, ...e }) => e) };
   if (NET.host && NET.start) s.st = NET.start;
   NET.room.set(s);
 }
@@ -1637,14 +1731,14 @@ function readNet() {
       if (!NET.active) continue;
       if (ev.k === 'r') spawnRocket(ev);
       else if (ev.k === 'o') spawnOil(ev);
-      else if (ev.k === 'f' || ev.k === 'j' || ev.k === 'tp' || ev.k === 'q' || ev.k === 'u') itemFx(ev);
+      else if (ev.k === 'f' || ev.k === 'j' || ev.k === 'tp' || ev.k === 'q' || ev.k === 'u' || ev.k === 'l') itemFx(ev);
       else if (ev.k === 'oh') { const o = oils.find(o => o.id === ev.id); if (o) o.life = 0; }
     }
     if (!NET.active || p.s.rid !== NET.raceId) continue;
     for (const st of p.s.c || []) {
       const c = carByKey(st[0]); if (!c || !c.remote) continue;
       c.peer = p.id; if (st[0].endsWith(':me')) c.name = String(p.s.n || 'Racer').slice(0, 12);
-      c.net = { x: st[1], z: st[2], psi: st[3], sp: st[4], steer: st[5], lap: st[6], prog: st[7], fin: st[8], spin: st[9], boost: st[10], best: st[11], y: st[12] || 0, fl: st[13] || 0, at: now };
+      c.net = { x: st[1], z: st[2], psi: st[3], sp: st[4], steer: st[5], lap: st[6], prog: st[7], fin: st[8], spin: st[9], boost: st[10], best: st[11], y: st[12] || 0, fl: st[13] || 0, sh: st[14] || 0, at: now };
     }
   }
   // drop cars of players who left
@@ -1661,7 +1755,7 @@ function updateRemote(c, dt) {
   c.speed = t.sp; c.vx = Math.sin(c.psi) * t.sp; c.vz = Math.cos(c.psi) * t.sp; c.delta = -t.steer * maxSteer(Math.abs(t.sp));
   c.spin = t.spin ? .5 : 0; c.boost = t.boost ? .5 : 0; c.lap = t.lap; c.prog = t.prog + t.sp * age; c.bestLap = t.best || 0;
   c.slipR = 0; c.slipF = 0; c.wheelspin = 0;
-  c.y = lerp(c.y, t.y, k); c.air = t.y > .05; c.float = t.fl ? .5 : 0;
+  c.y = lerp(c.y, t.y, k); c.air = t.y > .05; c.float = t.fl ? .5 : 0; c.shield = t.sh ? .5 : 0;
   locate(c);
   if (t.fin && !c.finished) { c.finished = true; c.finishT = t.fin; G.finishOrder.push(c); }
 }
@@ -1703,7 +1797,7 @@ function hostStart(reroll) {
   else {
     // every car type and every driver appears at most once; first to join keeps their driver if two picked the same
     const types = shuffle(CARS), taken = new Set();
-    grid = players.map(p => { let d = DRIVERS.includes(p.s.d) && !taken.has(p.s.d) ? p.s.d : null; if (!d) d = DRIVERS.find(x => !taken.has(x) && !players.some(q => q.s.d === x)) || DRIVERS.find(x => !taken.has(x)); taken.add(d); return [p.id + ':me', types.pop(), (p.s.n || 'Racer').slice(0, 12), p.id, d, TRAILS[p.s.tl] ? p.s.tl : null]; });
+    grid = players.map(p => { let d = DRIVERS.includes(p.s.d) && !taken.has(p.s.d) ? p.s.d : null; if (!d) d = DRIVERS.find(x => !taken.has(x) && !players.some(q => q.s.d === x)) || DRIVERS.find(x => !taken.has(x)); taken.add(d); return [p.id + ':me', types.pop(), (p.s.n || 'Racer').slice(0, 12), p.id, d, TRAILS[p.s.tl] ? p.s.tl : null, p.s.cs || 0]; });
     const free = shuffle(DRIVERS.filter(d => !taken.has(d)));
     if ($('pBots').checked) for (let k = 0; grid.length < 6; k++) { const d = free.pop(); grid.push([NET.id + ':b' + k, types.pop(), DRIVER_NAMES[d], NET.id, d]); }
     grid.sort(() => Math.random() - .5);
@@ -1716,17 +1810,17 @@ function setupPartyRace(st) {
   clearRace(); clearShowcase();
   NET.raceId = st.id; NET.active = true; NET.events = []; LAPS = clamp(st.laps || 3, 1, 10);
   layoutPickups(hashStr(st.id));
-  st.grid.slice(0, 6).forEach(([key, type, name, owner, drv, trl], slot) => {
-    if (!CARS.includes(type)) type = 'unicycle';
+  st.grid.slice(0, 6).forEach(([key, type, name, owner, drv, trl, cs], slot) => {
+    if (!CARS.includes(type)) type = 'snail';
     if (!DRIVERS.includes(drv)) drv = DRIVERS[slot % 6];
     const mine = owner === NET.id, human = mine && key === NET.id + ':me';
-    const c = newCar(type, human ? 'You' : String(name).slice(0, 12), slot, human, drv);
+    const c = newCar(type, human ? 'You' : String(name).slice(0, 12), slot, human, drv, cosObj(cs));
     c.key = key; c.remote = !mine; c.peer = owner; if (!human) c.trail = TRAILS[trl] ? trl : null;
     cars.push(c);
   });
   me = cars.find(c => c.human) || cars[0];
   G.finishOrder = []; G.paid = false; G.prize = 0;
-  for (const id of ['home', 'party', 'end', 'trails']) show(id, false);
+  for (const id of ['home', 'party', 'end', 'trails', 'cust']) show(id, false);
   $('msg').textContent = ''; $('feed').textContent = '';
   G.phase = 'roulette'; G.t = 0; show('roul', true);
 }
@@ -1761,6 +1855,8 @@ function aiDrive(c, dt) {
       else if (c.item === 'boost') { if (vprof[wi(c.idx + 40)] > 45 && Math.abs(c.lat) < HW) useItem(c); }
       else if (c.item === 'float' || c.item === 'tp' || c.item === 'quake') { if (!c.air) useItem(c); }
       else if (c.item === 'unicorn') { if (cars.some(o => o !== c && o.prog > c.prog && o.prog - c.prog < 150)) useItem(c); }
+      else if (c.item === 'shield') { if (c.slick > 0 || rockets.some(r => r.target === c) || c.aiItemT < -4) useItem(c); }
+      else if (c.item === 'lightning') useItem(c);
       else if (c.item === 'jump') { if (cars.some(o => o !== c && o.prog > c.prog && o.prog - c.prog < 60)) useItem(c); }
       else if (cars.some(o => o !== c && c.prog - o.prog > 2 && c.prog - o.prog < 30)) useItem(c);
       if (c.aiItemT < -12) useItem(c);
@@ -1780,7 +1876,7 @@ addEventListener('keydown', e => {
   if (k === 'line') setLine(!showLine);
   if (k === 'reset' && me && G.phase === 'race') resetCar(me);
   if (k === 'item' || k === 'reset' || k === 'cam' || k === 'line') {}
-  if ((k === 'enter') && G.phase === 'title' && $('party').hidden && $('trails').hidden) startRace();
+  if ((k === 'enter') && G.phase === 'title' && $('party').hidden && $('trails').hidden && $('cust').hidden) startRace();
 });
 addEventListener('keyup', e => { const k = keymap[e.code]; if (k) K[k] = false; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; });
@@ -1876,8 +1972,8 @@ function update(dt) {
     } else { c.thr = 0; c.brk = 0; c.steer = 0; c.vx = c.vz = c.r = 0; }
     if (c.quake > 0) { c.quake -= dt; if (!c.air && Math.random() < dt * 4) { c.air = true; c.vy3 = rnd(2, 3.6); c.r += rnd(-.8, .8); } if (c.human) shake = Math.max(shake, .25); }
     if (c.liftT > 0) { c.liftT += dt; c.lift = c.liftT > .9 && c.liftT < 2.5 ? 1 : 0; if (c.liftT >= 2.5) { c.liftT = 0; c.lift = 0; } }
-    c.float = Math.max(0, c.float - dt); c.spin = Math.max(0, c.spin - dt); c.slick = Math.max(0, c.slick - dt); c.boost = Math.max(0, c.boost - dt);
-    if (c.roul > 0) { c.roul -= dt; if (c.roul <= 0) { const last = raceOrder().indexOf(c) / Math.max(1, cars.length - 1); c.item = rollItem(last); c.aiItemT = rnd(.6, 3); if (c.human) drawItem(); } else if (c.human) drawItem(); }
+    c.float = Math.max(0, c.float - dt); c.shield = Math.max(0, (c.shield || 0) - dt); c.spin = Math.max(0, c.spin - dt); c.slick = Math.max(0, c.slick - dt); c.boost = Math.max(0, c.boost - dt);
+    if (c.roul > 0) { c.roul -= dt; if (c.roul <= 0) { const last = raceOrder().indexOf(c) / Math.max(1, cars.length - 1); const it = rollItem(last); if (!c.item) { c.item = it; c.aiItemT = rnd(.6, 3); } else c.item2 = it; if (c.human) drawItem(); } else if (c.human) drawItem(); }
     for (let s = 0; s < SUB; s++) stepCar(c, h);
     // lap counting
     if (c.idx < N * .2 && c.lastIdx > N * .8 && c.half) {
@@ -1906,10 +2002,11 @@ function update(dt) {
     // visuals
     const v = c.vis; v.g.position.set(c.x, c.y, c.z); v.g.rotation.y = c.psi;
     if (c.air) { v.body.rotation.z = c.float > 0 ? Math.sin(T * 3) * .25 : 0; v.body.rotation.y = c.float > 0 ? Math.sin(T * 1.7) * .5 : 0; v.body.rotation.x = c.float > 0 ? Math.sin(T * 2.3) * .1 : clamp(-c.vy3 * .025, -.2, .2); }
-    else { v.body.rotation.y = 0; v.body.rotation.z = (c.type === 'unicycle' ? Math.sin(T * 5 + c.x) * .06 : 0) + clamp(-(c.r * c.speed) * .004, -.08, .08); v.body.rotation.x = clamp(-c.ax * .006, -.06, .06); }
+    else { v.body.rotation.y = 0; v.body.scale.z = c.type === 'snail' ? 1 + Math.sin(T * 7 + c.x) * .04 * Math.min(1, Math.abs(c.speed) / 10) : 1; v.body.rotation.z = clamp(-(c.r * c.speed) * .004, -.08, .08); v.body.rotation.x = clamp(-c.ax * .006, -.06, .06); }
     if (c.float > 0 && Math.random() < .5) emit(c.x + rnd(-1.5, 1.5), c.y + rnd(-.5, .8), c.z + rnd(-1.5, 1.5), 0, rnd(-1, .5), 0, .6, [.8, .6, 1]);
     c.wheelRot += c.speed * dt / .38;
     for (const w of v.wheels) { w.wh.rotation.x = c.wheelRot; if (w.steer) w.piv.rotation.y = c.delta; }
+    v.bubble.visible = c.shield > 0 && (c.shield > 2 || Math.sin(T * 20) > 0); if (v.bubble.visible) { v.bubble.scale.setScalar(1 + Math.sin(T * 6) * .04); v.bubble.rotation.y += dt; }
     v.flame.visible = c.boost > 0; v.flame.scale.setScalar(.8 + Math.random() * .5);
   }
   // car to car bumps
@@ -1925,7 +2022,7 @@ function update(dt) {
     }
   }
   updateItems(dt);
-  updateFans(); updateUnicorns(dt); if (podium) updatePodium(dt);
+  updateFans(); updateUnicorns(dt); updateBolts(dt); if (podium) updatePodium(dt);
   for (const t of WATER_TEX) t.offset.y += dt * 1.6;
   for (const [x, y, z, r] of SPLASH) if (Math.random() < .5) emit(x + rnd(-r, r), y, z + rnd(-r, r), rnd(-1.5, 1.5), rnd(2, 4.5), rnd(-1.5, 1.5), rnd(.4, .8), [.85, .95, 1]);
   updateParts(dt); updateBigParts(dt);
@@ -1975,7 +2072,7 @@ function buildPodium(top) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(1.6, h * .8), Math.min(1.6, h * .8)), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true })); face.position.set(x, h / 2, 2.11); g.add(face);
     const c = top[k];
     if (c) {
-      const fig = buildDriver(c.driver, true), hh = fig.userData.h || 1; fig.scale.setScalar(1.7); fig.rotation.order = 'YXZ';
+      const fig = buildDriver(c.driver, true, c.cos), hh = fig.userData.h || 1; fig.scale.setScalar(1.7); fig.rotation.order = 'YXZ';
       const base = h + .14 + .8 * hh * 1.7; fig.position.set(x, base, 0); g.add(fig);
       let headTop = base + (fig.userData.headY + .25) * 1.7;
       if (k === 0) { // the winner lifts a giant trophy over their head
@@ -1990,7 +2087,7 @@ function buildPodium(top) {
   // everyone who missed the podium stands beside it, crying
   const criers = [];
   (podiumRest || []).slice(0, 4).forEach((c, k) => {
-    const fig = buildDriver(c.driver, true), hh = fig.userData.h || 1; fig.scale.setScalar(1.7); fig.rotation.order = 'YXZ';
+    const fig = buildDriver(c.driver, true, c.cos), hh = fig.userData.h || 1; fig.scale.setScalar(1.7); fig.rotation.order = 'YXZ';
     const [x, z] = [[8.2, 1.4], [10.4, .4], [12.6, 1.4], [14.8, .4]][k]; fig.position.set(x, .8 * hh * 1.7, z); fig.rotation.y = -.2; g.add(fig);
     for (const [a, sx] of fig.userData.arms || []) { a.rotation.z = sx * -1.2; a.position.x *= .7; } // arms hanging, sad
     criers.push({ fig, c, base: .8 * hh * 1.7 });
@@ -2026,7 +2123,7 @@ function showResults() {
   const tkey = top.map(c => c && c.key).join() + '|' + podiumRest.map(c => c.key).join();
   if (!podium || podium.key !== tkey) buildPodium(top);
   $('end').classList.toggle('mini', !!POD);
-  $('msg').textContent = ''; for (const id of ['tl', 'tr', 'spd', 'item', 'map']) show(id, false);
+  $('msg').textContent = ''; for (const id of ['tl', 'tr', 'spd', 'item', 'item2', 'map']) show(id, false);
   $('res').innerHTML = '';
   order.forEach((c, i) => {
     const tr = document.createElement('tr'); if (c.human) tr.className = 'me';
@@ -2044,7 +2141,7 @@ function showResults() {
 }
 function toTitle() {
   G.phase = 'title'; clearRace(); me = null; buildShowcase(); if (!boxes.length) layoutPickups(7);
-  for (const id of ['tl', 'tr', 'spd', 'item', 'map', 'end', 'roul', 'restart', 'homeBtn']) show(id, false);
+  for (const id of ['tl', 'tr', 'spd', 'item', 'item2', 'map', 'end', 'roul', 'restart', 'homeBtn']) show(id, false);
   show('home', true); $('msg').textContent = '';
 }
 
@@ -2068,7 +2165,7 @@ function updateCamera(dt) {
     const vh = Math.atan2(me.vx, me.vz), sp = Math.hypot(me.vx, me.vz);
     const hd = sp > 4 ? me.psi + clamp(angDiff(vh, me.psi), -.5, .5) * .6 : me.psi;
     const hs = Math.sin(hd), hc = Math.cos(hd);
-    const lift = { unicycle: 1.4, burger: 1.3, poo: 1.9, vizsla: .9, truck: .9, board: 1.4 }[me.type] || 0;
+    const lift = { snail: 1.6, burger: 1.3, poo: 1.9, vizsla: .9, truck: .9, board: 1.4 }[me.type] || 0;
     if (camMode === 0) { tP.set(me.x - hs * (8.5 + lift), 3.6 + lift * 1.15, me.z - hc * (8.5 + lift)); tL.set(me.x + sn * 6, 1.2 + lift * .7, me.z + cs * 6); }
     else if (camMode === 1) { tP.set(me.x - hs * 15, 6.5 + lift, me.z - hc * 15); tL.set(me.x + sn * 8, 1 + lift * .6, me.z + cs * 8); }
     else { tP.set(me.x + sn * .3, 1.6, me.z + cs * .3); tL.set(me.x + sn * 20, 1.2, me.z + cs * 20); }
@@ -2125,7 +2222,36 @@ function drawTrails() {
     L.append(b);
   }
 }
-$('trailsBtn').addEventListener('click', () => { tBuying = null; drawTrails(); show('trails', true); });
+let cBuying = null, cBuyT = 0;
+function drawCust() {
+  $('cCoins').textContent = COINS; $('cWho').textContent = 'for ' + DRIVER_NAMES[myDriver]; const L = $('custList'); L.textContent = '';
+  for (const [slot, title] of [['head', 'Hats'], ['face', 'Face']]) {
+    const h = document.createElement('h3'); h.textContent = title; L.append(h);
+    for (const id of [null, ...Object.keys(COS_ITEMS).filter(k => COS_ITEMS[k].slot === slot)]) {
+      const it = id && COS_ITEMS[id], own = !id || OWNED_COS.includes(id), b = document.createElement('button');
+      b.className = 'trow' + (myCos[slot] === id ? ' on' : '');
+      const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = it ? it.icon : '✖';
+      const nm = document.createElement('span'); nm.className = 'tn'; nm.textContent = it ? it.name : 'Nothing';
+      const st = document.createElement('span'); st.className = 'ts';
+      if (myCos[slot] === id) st.textContent = 'Wearing';
+      else if (own) st.textContent = 'Wear';
+      else if (cBuying === id) { st.className += ' buy'; st.textContent = 'Buy for ' + it.price + '?'; }
+      else { st.className += COINS >= it.price ? ' price' : ' poor'; st.innerHTML = '<span class="coin">●</span> ' + it.price; }
+      b.append(ic, nm, st);
+      b.addEventListener('click', () => {
+        const wear = () => { myCos[slot] = id; cBuying = null; saveCos(); drawCust(); buildShowcase(); if (NET.room) sendState(true); };
+        if (own) return wear();
+        if (COINS < it.price) { st.className = 'ts poor'; st.textContent = 'Need ' + (it.price - COINS) + ' more'; clearTimeout(cBuyT); cBuyT = setTimeout(drawCust, 2000); return; }
+        if (cBuying !== id) { cBuying = id; clearTimeout(cBuyT); cBuyT = setTimeout(() => { cBuying = null; drawCust(); }, 4000); drawCust(); return; }
+        COINS -= it.price; OWNED_COS.push(id); saveCoins(); drawTracks(); wear();
+      });
+      L.append(b);
+    }
+  }
+}
+$('custBtn').addEventListener('click', () => { cBuying = null; show('trails', false); drawCust(); show('cust', true); });
+$('custDone').addEventListener('click', () => show('cust', false));
+$('trailsBtn').addEventListener('click', () => { tBuying = null; show('cust', false); drawTrails(); show('trails', true); });
 $('trailsDone').addEventListener('click', () => show('trails', false));
 let buying = null, buyT = 0;
 function drawTracks() {
