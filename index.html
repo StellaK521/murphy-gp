@@ -1529,25 +1529,46 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 // transports: the page's shared room inside Claude, or a BroadcastChannel between tabs for local testing
 // on the public website, rooms run over Supabase Realtime (broadcast only: nothing is stored)
 const SUPA = { url: 'https://puhuiwochylzeqaerpjh.supabase.co', key: 'sb_publishable_CKqYrYZdgnyNAQbcn01ebQ_fxOjtIw8' };
-let supaClient = null;
+let supaLib = null;
+// online party rooms on the website: Supabase Realtime broadcast. Each room gets its own connection, and a
+// watchdog rebuilds it if it drops (phones locking, laptops sleeping, tabs in the background)
 async function supaTransport(name) {
-  if (!supaClient) { const mod = window.__supaMock || await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'); supaClient = mod.createClient(SUPA.url, SUPA.key, { realtime: { params: { eventsPerSecond: 20 } } }); }
-  const id = rid(), peers = new Map(); let mine = null, cb = null, last = 0, pend = null, closed = false;
-  const ch = supaClient.channel(name, { config: { broadcast: { self: false } } });
-  ch.on('broadcast', { event: 's' }, ({ payload: d }) => { if (!d || !d.id) return; const known = peers.has(d.id); if (d.bye) peers.delete(d.id); else peers.set(d.id, { s: d.s, at: Date.now() }); if (!known && !d.bye) push(true); cb && cb(); });
-  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('Could not reach the party server.')), 12000); ch.subscribe(st => { if (st === 'SUBSCRIBED') { clearTimeout(to); res(); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(to); rej(new Error('Could not reach the party server.')); } }); });
+  if (!supaLib) supaLib = window.__supaMock || await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const id = rid(), peers = new Map(); let mine = null, cb = null, last = 0, pend = null, closed = false, client = null, ch = null, okAt = Date.now(), building = false, joinAt = 0, useWorker = !window.__supaMock;
+  const onMsg = ({ payload: d }) => { if (!d || !d.id || d.id === id) return; const known = peers.has(d.id); if (d.bye) peers.delete(d.id); else peers.set(d.id, { s: d.s, at: Date.now() }); if (!known && !d.bye) push(true); cb && cb(); };
+  const makeClient = () => { const o = { realtime: { params: { eventsPerSecond: 20 }, heartbeatIntervalMs: 15000 } }; try { return supaLib.createClient(SUPA.url, SUPA.key, { ...o, realtime: { ...o.realtime, worker: useWorker } }); } catch (e) { return supaLib.createClient(SUPA.url, SUPA.key, o); } };
+  function drop() { const c = client, h = ch; client = ch = null; if (c && h) { try { c.removeChannel(h); } catch (e) {} } if (c && c.realtime && c.realtime.disconnect) { try { c.realtime.disconnect(); } catch (e) {} } }
+  function build(timeout) {
+    building = true; drop(); client = makeClient();
+    const my = ch = client.channel(name, { config: { broadcast: { self: false, ack: false } } });
+    my.on('broadcast', { event: 's' }, onMsg);
+    return new Promise((res, rej) => {
+      const to = setTimeout(() => { building = false; rej(new Error('Could not reach the party server. Check your internet and try again.')); }, timeout);
+      my.subscribe(st => {
+        if (my !== ch) return;
+        if (st === 'SUBSCRIBED') { clearTimeout(to); building = false; okAt = joinAt = Date.now(); push(true); res(); }
+        else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { if (building) { clearTimeout(to); building = false; rej(new Error('Could not reach the party server. Check your internet and try again.')); } }
+      });
+    });
+  }
+  const joined = () => ch && ch.state === 'joined';
+  await build(15000);
   // keep traffic low: at most ~7 updates a second while racing, one a second in the lobby
   const gap = () => (NET.active ? 140 : 900);
   function push(force) {
-    if (closed || !mine) return; const now = Date.now();
+    if (closed || !mine || !joined()) return; const now = Date.now();
     if (!force && now - last < gap()) { if (!pend) pend = setTimeout(() => { pend = null; push(true); }, gap() - (now - last)); return; }
     last = now; ch.send({ type: 'broadcast', event: 's', payload: { id, s: mine } });
   }
-  const beat = setInterval(() => { push(true); for (const [k, v] of peers) if (Date.now() - v.at > 5000) peers.delete(k); }, 1000);
+  const heal = () => { if (closed || building) return; if (joined()) { okAt = Date.now(); return; } if (Date.now() - okAt > 3000) { if (joinAt && Date.now() - joinAt < 20000) useWorker = false; build(15000).catch(() => {}); } }; // a connection that keeps dropping straight away: try without the background heartbeat
+  const beat = setInterval(() => { heal(); push(true); for (const [k, v] of peers) if (Date.now() - v.at > 6000) { peers.delete(k); cb && cb(); } }, 1000);
+  const vis = () => { if (!document.hidden) { okAt = 0; heal(); } };
+  document.addEventListener('visibilitychange', vis);
   return {
     id, set(st) { mine = st; push(false); },
     list() { const out = [{ id, me: true, s: mine }]; for (const [k, v] of peers) out.push({ id: k, me: false, s: v.s }); return out; },
-    onChange(f) { cb = f; }, leave() { closed = true; clearInterval(beat); ch.send({ type: 'broadcast', event: 's', payload: { id, bye: 1 } }); setTimeout(() => supaClient.removeChannel(ch), 300); }
+    get online() { return joined(); },
+    onChange(f) { cb = f; }, leave() { closed = true; clearInterval(beat); document.removeEventListener('visibilitychange', vis); if (joined()) ch.send({ type: 'broadcast', event: 's', payload: { id, bye: 1 } }); setTimeout(drop, 300); }
   };
 }
 async function openTransport(code) {
@@ -1672,7 +1693,7 @@ function drawLobby() {
   const ul = $('pList'); ul.textContent = '';
   for (const p of list) { const li = document.createElement('li'); li.textContent = (p.s.n || 'Racer') + (p.me ? ' (you)' : '') + (p.s.d && DRIVER_NAMES[p.s.d] ? ' · ' + DRIVER_NAMES[p.s.d] : '') + (p.s.h ? ' · host' : ''); ul.append(li); }
   show('pStart', NET.host); show('pBotsRow', NET.host); show('pLapsRow', NET.host); show('pTrackRow', NET.host); $('pTrack').value = TRACK_ID; show('pWait', !NET.host);
-  $('pCount').textContent = list.length + (list.length === 1 ? ' player' : ' players') + ' · up to 6';
+  $('pCount').textContent = list.length + (list.length === 1 ? ' player' : ' players') + ' · up to 6' + (NET.room && NET.room.online === false ? ' · reconnecting…' : '');
 }
 function hostStart(reroll) {
   if (!NET.host) return;
