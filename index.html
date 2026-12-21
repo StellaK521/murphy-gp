@@ -267,7 +267,39 @@ const BR_N = 30, BR_H = 2.6, BRW = HW + KERB + .9;
 const BRIDGES = pickSpots(2, 45, 240, TUNNELS.map(([a]) => a + 30).concat(ramps.map(r => r.i0 + 30))).map(i => ({ i0: i, n: BR_N, h: BR_H, river: [cx[wi(i + BR_N / 2)], cz[wi(i + BR_N / 2)]] }));
 for (const b of BRIDGES) for (let i = b.i0 - 2; i <= b.i0 + b.n + 2; i++) { wallL[wi(i)] = BRW; wallR[wi(i)] = BRW; }
 const onBridge = i => BRIDGES.some(b => wi(i - b.i0 + 4) < b.n + 8);
+// waterfall: the track runs under a rock arch with a curtain of water pouring across the road
+const WF_N = 10, WFW = HW + KERB + 1.2;
+const WATERFALLS = pickSpots(1, 24, 110, TUNNELS.map(([a]) => a + 30).concat(ramps.map(r => r.i0 + 4), BRIDGES.map(b => b.i0 + 15))).map(i => ({ i0: i, n: WF_N }));
+for (const w of WATERFALLS) for (let i = w.i0 - 3; i <= w.i0 + w.n + 3; i++) { wallL[wi(i)] = WFW; wallR[wi(i)] = WFW; }
+// berms: banked walls on the outside of the tightest corners; ride up them to carry speed round the bend
+const BERM_W = 6, BERM_H = 3.2, BERMS = [];
+{
+  const gap = (a, b) => Math.min(Math.abs(a - b), N - Math.abs(a - b));
+  const avoid = [...TUNNELS.flatMap(([a, b]) => [a, b, (a + b) >> 1]), ...BRIDGES.flatMap(b => [b.i0, b.i0 + b.n]), ...ramps.map(r => r.i0), ...WATERFALLS.map(w => w.i0), 0, N - 60];
+  const cand = [];
+  for (let i = 0; i < N; i++) { const t = Math.abs(turn[i]); if (t > 1 / 80 && t >= Math.abs(turn[wi(i - 1)]) && t >= Math.abs(turn[wi(i + 1)])) cand.push([t, i]); }
+  cand.sort((a, b) => b[0] - a[0]);
+  for (const [t, i] of cand) {
+    if (BERMS.length >= 4) break;
+    const sg = Math.sign(turn[i]); let a = 0, b = 0;
+    while (a < 45 && Math.sign(turn[wi(i - a - 1)]) === sg && Math.abs(turn[wi(i - a - 1)]) > t * .35) a++;
+    while (b < 45 && Math.sign(turn[wi(i + b + 1)]) === sg && Math.abs(turn[wi(i + b + 1)]) > t * .35) b++;
+    const i0 = i - Math.max(a, 12) - 6, n = Math.max(a, 12) + Math.max(b, 12) + 12;
+    if (BERMS.some(B => gap(B.i0 + B.n / 2, i) < 120) || avoid.some(j => gap(j, i) < n / 2 + 40)) continue;
+    BERMS.push({ i0: wi(i0), n, side: -sg }); // turning right (sg>0): the outside is the left
+  }
+  for (const B of BERMS) for (let k = 0; k <= B.n; k++) { const i = wi(B.i0 + k); if (B.side > 0) wallR[i] = HW + BERM_W; else wallL[i] = HW + BERM_W; }
+}
+function bermAt(i, lat) { // -> [height, lateral slope (up and outward), side] or null
+  for (const B of BERMS) {
+    const k = wi(i - B.i0); if (k > B.n || lat * B.side <= HW) continue;
+    const s = k / B.n, env = Math.min(1, s / .2, (1 - s) / .2), u = Math.min(1, (lat * B.side - HW) / BERM_W);
+    return [BERM_H * env * u ** 1.5, BERM_H * env * 1.5 * u ** .5 / BERM_W, B.side];
+  }
+  return null;
+}
 function rampAt(i, lat, along) {
+  const bm = bermAt(i, lat); if (bm) return [bm[0], 0, 1];
   for (const b of BRIDGES) {
     const k = wi(i - b.i0); if (k > b.n + 1) continue;
     const s = (k * DS + along) / (b.n * DS); if (s >= 0 && s <= 1) return [b.h * Math.sin(Math.PI * s), b.h * Math.PI / (b.n * DS) * Math.cos(Math.PI * s), 1];
@@ -287,6 +319,7 @@ function locate(c) {
 }
 function surfaceAt(i, lat) {
   const a = Math.abs(lat);
+  if (a > HW && bermAt(i, lat)) return 0; // berms are paved
   if (a <= HW) return 0;               // asphalt
   if (a <= HW + KERB) return 1;        // kerb
   return (lat > 0 ? sandR[i] : sandL[i]) ? 3 : 2; // sand or grass
@@ -494,6 +527,13 @@ for (let n = 0; n < 400 && LAKES.length < 3; n++) {
     const w = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshLambertMaterial({ color: 0x3fa7d6 })); w.rotation.x = -Math.PI / 2; w.position.set(x, .01, z); w.scale.set(1, 1.3, 1); scene.add(w);
   }
 }
+// waterfalls beside the track: a cliff with water pouring into a pool
+const FALLS = [];
+for (let n = 0; n < 600 && FALLS.length < 3; n++) {
+  const i = Math.floor(rnd(0, N)), sd = Math.random() < .5 ? -1 : 1, d = WALL + rnd(22, 34), x = cx[i] + nx[i] * sd * d, z = cz[i] + nz[i] * sd * d;
+  if (trackGap(x, z) < WALL + 18 || blocked(x, z, 16) || FALLS.some(f => Math.hypot(f.x - x, f.z - z) < 300)) continue;
+  FALLS.push({ x, z, yaw: Math.atan2(-nx[i] * sd, -nz[i] * sd), h: rnd(16, 24) }); keepOut.push([x, z, 22]);
+}
 // nature: pines, round trees, bushes, rocks and flower meadows
 {
   const scatter = (count, tries, minGap, pad) => { const out = []; for (let n = 0; n < tries && out.length < count; n++) { const x = MCX + rnd(-MR - 260, MR + 260), z = MCZ + rnd(-MR - 260, MR + 260); if (blocked(x, z, pad) || trackGap(x, z) < minGap) continue; out.push([x, z, rnd(.8, 1.6)]); } return out; };
@@ -541,6 +581,79 @@ for (let n = 0; n < 400 && LAKES.length < 3; n++) {
     const im = wi(b.i0 + b.n / 2), ang = Math.atan2(tx[im], tz[im]);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(13, 150), new THREE.MeshLambertMaterial({ color: 0x3fa7d6 })); water.rotation.x = -Math.PI / 2; water.rotation.z = ang; water.position.set(cx[im], .045, cz[im]); scene.add(water);
     for (const sd of [-1, 1]) { const bank = new THREE.Mesh(new THREE.PlaneGeometry(2, 150), lam(0xe9d9a6)); bank.rotation.x = -Math.PI / 2; bank.rotation.z = ang; bank.position.set(cx[im] + tx[im] * sd * 7.4, .04, cz[im] + tz[im] * sd * 7.4); scene.add(bank); }
+  }
+}
+// berm meshes: a curved paved bank with a red-and-white lip and a rail along the top
+{
+  const pos = [], col = [], cA = C3(0x5a606a), cB = C3(0x535962), lipR = C3(0xe8202a), lipW = C3(0xf5f5f5), wallC = C3(0xb9a68a), STEPS = 6;
+  const P = (i, l, y) => [cx[i] + nx[i] * l, y, cz[i] + nz[i] * l];
+  const push = (a, b, c2, d, cc) => { pos.push(...a, ...b, ...c2, ...a, ...c2, ...d); for (let k = 0; k < 6; k++) col.push(cc[0], cc[1], cc[2]); };
+  for (const B of BERMS) for (let k = 0; k < B.n; k++) {
+    const i = wi(B.i0 + k), j = wi(B.i0 + k + 1);
+    for (let q = 0; q < STEPS; q++) {
+      const u0 = q / STEPS, u1 = (q + 1) / STEPS, la0 = B.side * (HW + u0 * BERM_W), la1 = B.side * (HW + u1 * BERM_W);
+      const h = (ii, la) => (bermAt(ii, la) || [0])[0] + .04;
+      push(P(i, la0, h(i, la0)), P(j, la0, h(j, la0)), P(j, la1, h(j, la1 - B.side * .001)), P(i, la1, h(i, la1 - B.side * .001)), q === STEPS - 1 ? ((k >> 1) & 1 ? lipR : lipW) : (k >> 2) & 1 ? cA : cB);
+    }
+    const lo = B.side * (HW + BERM_W), hi = h2 => h2 + .9, hI = (bermAt(i, lo - B.side * .001) || [0])[0], hJ = (bermAt(j, lo - B.side * .001) || [0])[0];
+    push(P(i, lo, 0), P(j, lo, 0), P(j, lo, hJ + .04), P(i, lo, hI + .04), wallC); // outer face
+    push(P(i, lo, hI + .04), P(j, lo, hJ + .04), P(j, lo, hi(hJ)), P(i, lo, hi(hI)), (k >> 2) & 1 ? wcR : wcW); // barrier on top
+  }
+  if (pos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+}
+// falling water: a streaky texture that scrolls downwards
+const WATER_TEX = [];
+function waterTex() {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(150,215,255,.85)'; g.fillRect(0, 0, 64, 128);
+  for (let k = 0; k < 70; k++) { g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.85)' : 'rgba(190,235,255,.8)'; g.fillRect(Math.random() * 64, Math.random() * 128, 1 + Math.random() * 3, 10 + Math.random() * 40); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; WATER_TEX.push(t); return t;
+}
+const rockM = new THREE.MeshLambertMaterial({ color: 0x8b8f96, flatShading: true }), rockM2 = new THREE.MeshLambertMaterial({ color: 0x767a82, flatShading: true }), mossM = new THREE.MeshLambertMaterial({ color: 0x4f9a3f, flatShading: true });
+function rock(x, y, z, sx, sy, sz, m) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), m || (Math.random() < .5 ? rockM : rockM2)); r.position.set(x, y, z); r.scale.set(sx, sy, sz); r.rotation.set(rnd(0, 3), rnd(0, 6), rnd(0, 3)); scene.add(r); return r; }
+const SPLASH = []; // [x, y, z, radius]: spots that throw up spray
+for (const f of FALLS) {
+  const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw), rx = fz, rz = -fx, A = (a, l, y) => [f.x + fx * a + rx * l, y, f.z + fz * a + rz * l];
+  // the cliff: a pile of big rocks, the face towards the track
+  const [bx, , bz] = A(-4, 0, 0); rock(bx, f.h * .5, bz, 11, f.h * .6, 8);
+  for (let k = 0; k < 9; k++) { const [x, y, z] = A(rnd(-12, -2), (Math.random() < .5 ? -1 : 1) * rnd(4, 14), rnd(1, f.h * .9)); rock(x, y, z, rnd(4, 7), rnd(4, 7), rnd(4, 7), k % 3 ? null : mossM); }
+  for (let k = 0; k < 5; k++) { const [x, y, z] = A(rnd(-6, -2), rnd(-12, 12) * (Math.random() < .5 ? 1 : -1), f.h + rnd(-1, 1)); const t = new THREE.Mesh(new THREE.ConeGeometry(1.8, 5, 6), lam(0x2f8a39)); t.position.set(x, y + 2.5, z); scene.add(t); }
+  // the water: a ribbon down the face, a pool with a sandy edge, foam where it lands
+  const tex = waterTex(); tex.repeat.set(1, f.h / 8);
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(5, f.h), new THREE.MeshLambertMaterial({ map: tex, transparent: true, opacity: .92, side: THREE.DoubleSide, depthWrite: false }));
+  const [wx, , wz] = A(5.6, 0, 0); fall.position.set(wx, f.h / 2, wz); fall.rotation.y = f.yaw; scene.add(fall);
+  const [px, , pz] = A(11, 0, 0);
+  const edge = new THREE.Mesh(new THREE.CircleGeometry(10, 24), lam(0xe9d9a6)); edge.rotation.x = -Math.PI / 2; edge.position.set(px, .02, pz); scene.add(edge);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(8, 24), new THREE.MeshLambertMaterial({ color: 0x3fa7d6 })); pool.rotation.x = -Math.PI / 2; pool.position.set(px, .05, pz); scene.add(pool);
+  const foam = new THREE.Mesh(new THREE.CircleGeometry(3, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .7 })); foam.rotation.x = -Math.PI / 2; const [ffx, , ffz] = A(6.5, 0, 0); foam.position.set(ffx, .08, ffz); scene.add(foam);
+  SPLASH.push([ffx, .3, ffz, 2.2]);
+}
+// the waterfall over the track: rock arch, water curtain, pools either side
+{
+  for (const w of WATERFALLS) {
+    const im = wi(w.i0 + w.n / 2), ang = Math.atan2(tx[im], tz[im]), X = cx[im], Z = cz[im], HT = 8.5;
+    const L = (l, a, y) => [X + nx[im] * l + tx[im] * a, y, Z + nz[im] * l + tz[im] * a];
+    for (const sd of [-1, 1]) { // cliffs either side, taller on the right
+      for (let k = 0; k < 7; k++) { const [x, y, z] = L(sd * (WFW + 3 + rnd(0, 6)), rnd(-8, 8), rnd(2, 10 + (sd > 0 ? 6 : 0))); rock(x, y, z, rnd(4, 6), rnd(4, 8), rnd(4, 6)); }
+      const [x, , z] = L(sd * (WFW + 18), 0, 0); rock(x, 9, z, 12, 16, 12);
+    }
+    // the rock slab over the road
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(WFW * 2 + 8, 3.2, w.n * DS + 4), rockM); slab.position.set(X, HT + 1.6, Z); slab.rotation.y = ang; scene.add(slab);
+    for (let k = 0; k < 6; k++) { const [x, y, z] = L(rnd(-WFW, WFW), rnd(-4, 4), HT + 3.4); rock(x, y, z, rnd(2.5, 4), rnd(1, 2), rnd(2.5, 4), k & 1 ? mossM : null); }
+    // the river on top that feeds it, running off to one side
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(WFW * 2 + 6, 6), new THREE.MeshLambertMaterial({ color: 0x3fa7d6 })); river.rotation.x = -Math.PI / 2; river.rotation.z = ang; const [rx, , rz] = L(0, -w.n * DS / 2 + 3, 0); river.position.set(rx, HT + 3.25, rz); scene.add(river);
+    // the curtain: falls from the front edge of the slab across the whole road
+    for (const a of [-w.n * DS / 2 - .3]) {
+      const tex = waterTex(); tex.repeat.set(5, 1);
+      const cur = new THREE.Mesh(new THREE.PlaneGeometry(WFW * 2 + 2, HT), new THREE.MeshLambertMaterial({ map: tex, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false }));
+      const [x, , z] = L(0, a, 0); cur.position.set(x, HT / 2, z); cur.rotation.y = ang; scene.add(cur);
+      for (let l = -WFW; l <= WFW; l += 3) { const [sx, , sz] = L(l, a, 0); SPLASH.push([sx, .2, sz, 1.4]); }
+    }
+    // the inside of the arch is wet rock
+    for (const sd of [-1, 1]) { const g = new THREE.Mesh(new THREE.BoxGeometry(1.2, HT, w.n * DS + 4), rockM2); const [x, , z] = L(sd * (WFW + .6), 0, 0); g.position.set(x, HT / 2, z); g.rotation.y = ang; scene.add(g); }
   }
 }
 // jump ramps: yellow and black wedges
@@ -792,6 +905,8 @@ function stepCar(c, dt) {
   } else if (rh) { c.y = gh; c.vy3 = rh[2] ? Math.max(0, c.speed) * rh[1] : Math.min(7.5, Math.max(0, c.speed) * rh[1] * 1.1); }
   else if (c.y > .05) c.air = true;  // drove off the top of a ramp
   else { c.y = 0; c.vy3 = 0; }
+  // on a berm the bank pushes you back towards the track, so you can take the corner flat out
+  if (!c.air) { const bm = bermAt(c.idx, c.lat); if (bm && bm[1] > 0) { const a = GR * 1.6 * bm[1] / Math.hypot(1, bm[1]) * dt, i = c.idx; c.vx -= nx[i] * bm[2] * a; c.vz -= nz[i] * bm[2] * a; } }
 }
 function airStep(c, dt) {
   // no grip in the air: the car keeps its momentum and can't steer
@@ -1688,6 +1803,7 @@ function drawMap() {
     mctx.beginPath(); for (let i = 0; i <= N; i += 4) { const [x, y] = P(cx[wi(i)], cz[wi(i)]); i ? mctx.lineTo(x, y) : mctx.moveTo(x, y); } mctx.closePath(); mctx.strokeStyle = col; mctx.lineWidth = w; mctx.stroke();
   }
   mctx.strokeStyle = '#7c858f'; mctx.lineWidth = 7; for (const [TUN0, TUN1] of TUNNELS) { mctx.beginPath(); for (let i = TUN0; i <= TUN1; i += 2) { const [x, y] = P(cx[wi(i)], cz[wi(i)]); i === TUN0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y); } mctx.stroke(); }
+  mctx.strokeStyle = '#e8202a'; mctx.lineWidth = 6; for (const B of BERMS) { mctx.beginPath(); for (let k = 0; k <= B.n; k += 3) { const i = wi(B.i0 + k), [x, y] = P(cx[i] + nx[i] * B.side * 12, cz[i] + nz[i] * B.side * 12); k === 0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y); } mctx.stroke(); }
   mctx.strokeStyle = '#3fa7d6'; mctx.lineWidth = 8; for (const b of BRIDGES) { mctx.beginPath(); for (let i = b.i0; i <= b.i0 + b.n; i += 3) { const [x, y] = P(cx[wi(i)], cz[wi(i)]); i === b.i0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y); } mctx.stroke(); }
   mctx.fillStyle = '#ffb000'; for (const r of ramps) { const [x, y] = P(cx[r.i0], cz[r.i0]); mctx.fillRect(x - 3, y - 3, 6, 6); }
   for (const c of cars) { const [x, y] = P(c.x, c.z); mctx.beginPath(); mctx.arc(x, y, c.human ? 6 : 4.5, 0, 7); mctx.fillStyle = c.human ? '#e8202a' : '#14212b'; mctx.fill(); if (c.human) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 2; mctx.stroke(); } }
@@ -1747,6 +1863,7 @@ function update(dt) {
     if (sp > 6 && surf >= 2 && Math.random() < .6) emit(c.x + rnd(-1, 1), .3, c.z + rnd(-1, 1), -c.vx * .1 + rnd(-1, 1), rnd(1, 3), -c.vz * .1 + rnd(-1, 1), rnd(.4, .8), surf === 3 ? SANDP : DIRT);
     if (c.boost > 0) emit(c.x - Math.sin(c.psi) * 2.6, .7, c.z - Math.cos(c.psi) * 2.6, rnd(-1, 1), rnd(0, 1), rnd(-1, 1), .35, FIRE);
     trailFx(c, sp, dt);
+    for (const w of WATERFALLS) if (Math.abs(wi(c.idx - w.i0 + 2)) < 4 && sp > 3) { for (let n = 0; n < 4; n++) emit(c.x + rnd(-1.5, 1.5), c.y + rnd(.5, 2.5), c.z + rnd(-1.5, 1.5), c.vx * .3 + rnd(-3, 3), rnd(1, 4), c.vz * .3 + rnd(-3, 3), rnd(.4, .8), [.8, .93, 1]); if (c.human && !c.wet) { c.wet = 1; msg('Splash!', '', .8); } } else if (c.human && c.wet && Math.abs(wi(c.idx - w.i0)) > 20) c.wet = 0;
     if (c.hit && c.human) { shake = Math.min(.5, c.hit / 30); }
     c.hit = 0;
     // visuals
@@ -1772,6 +1889,8 @@ function update(dt) {
   }
   updateItems(dt);
   updateFans(); updateUnicorns(dt); if (podium) updatePodium(dt);
+  for (const t of WATER_TEX) t.offset.y += dt * 1.6;
+  for (const [x, y, z, r] of SPLASH) if (Math.random() < .5) emit(x + rnd(-r, r), y, z + rnd(-r, r), rnd(-1.5, 1.5), rnd(2, 4.5), rnd(-1.5, 1.5), rnd(.4, .8), [.85, .95, 1]);
   updateParts(dt); updateBigParts(dt);
   if (racing && me) hud();
 }
@@ -1935,7 +2054,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-window.__spin = { stepCar, newCar, locate, G, get cars() { return cars; }, get me() { return me; }, K, startRace, update, vprof, off, N, TLEN, useItem, setLine, resetCar, ramps, TUN0, TUN1, TUNNELS, teleport, boxes, pads, itemFx, finishMe, STANDS, fans, POD, LAKES, get laps() { return LAPS; }, BRIDGES, trk: { cx, cz, nx, nz }, get coins() { return COINS; } };
+window.__spin = { stepCar, newCar, locate, G, get cars() { return cars; }, get me() { return me; }, K, startRace, update, vprof, off, N, TLEN, useItem, setLine, resetCar, ramps, TUN0, TUN1, TUNNELS, teleport, boxes, pads, itemFx, finishMe, STANDS, fans, POD, LAKES, get laps() { return LAPS; }, BRIDGES, BERMS, WATERFALLS, FALLS, bermAt, trk: { cx, cz, nx, nz, tx, tz }, get coins() { return COINS; } };
 setInterval(() => { readNet(); sendState(false); }, 50); // network keeps running even when the tab is in the background
 // changing track rebuilds the whole world, so save the choice (and any party to rejoin) and reload
 let switching = false;
