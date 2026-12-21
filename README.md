@@ -1,6 +1,6 @@
 # Murphy GP
 
-A silly low-poly 3D kart racer that runs in the browser. Race computer drivers or up to five friends around tracks based on Spa-Francorchamps and Silverstone.
+A silly low-poly 3D kart racer that runs in the browser. Race computer drivers or up to five friends around tracks based on Spa-Francorchamps, Silverstone and Suzuka (with its crossover bridge).
 
 **Play:** https://stellak521.github.io/murphy-gp/
 
@@ -10,7 +10,7 @@ A silly low-poly 3D kart racer that runs in the browser. Race computer drivers o
 - Realistic-ish driving with grip, braking and racing lines, plus driving assists.
 - Power-ups: rockets, boosts, oil, float, jump, teleport, earthquake and a unicorn that carries rivals off.
 - Ramps, tunnels, bridges over rivers, banked berms on the tightest corners, a waterfall you drive through, waterfalls beside the track, cheering crowds and a podium at the end.
-- Coins: 10 for a win, 5 for 2nd and 2 for 3rd. Spend them to unlock Silverstone and to buy trails (sparkly, green fart, red mist, water wave and flowers). Coins are saved in your browser.
+- Coins: 10 for a win, 5 for 2nd and 2 for 3rd. Spend them to unlock Silverstone (20) and Suzuka (30) and to buy trails (sparkly, green fart, red mist, water wave and flowers). Coins are saved in your browser.
 - Party mode: create a room, share the 4-letter code, and friends join from their own browsers.
 
 ## Controls
