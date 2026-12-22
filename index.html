@@ -165,6 +165,7 @@ body.touch #touch{display:flex}
   <div class="srow"><span class="slbl">Laps</span><button id="sMinus" class="sbtn" aria-label="Fewer laps">−</button><b id="sLaps">3</b><button id="sPlus" class="sbtn" aria-label="More laps">+</button></div>
   <div class="srow"><span class="slbl">Computer drivers</span></div>
   <div id="sDiff" class="srow"><button class="chip trk" data-d="easy">Easy</button><button class="chip trk" data-d="medium">Medium</button><button class="chip trk" data-d="hard">Hard</button></div>
+  <p id="sPrize" class="tsub"></p>
   <button id="sGo" class="go">Go!</button>
   <button id="sBack" class="ghost">Back</button>
 </div>
@@ -229,7 +230,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const rnd = (a, b) => a + Math.random() * (b - a);
 let LAPS = 3;
 // solo race settings, chosen after pressing Race: number of laps and how fast the computer drivers are
-const DIFF = { easy: { name: 'Easy', skill: [.9, .97], grip: 1, pow: 1 }, medium: { name: 'Medium', skill: [.98, 1.02], grip: 1.08, pow: 1.12 }, hard: { name: 'Hard', skill: [1.04, 1.07], grip: 1.19, pow: 1.35 } };
+const DIFF = { easy: { name: 'Easy', skill: [.9, .97], grip: 1, pow: 1, prize: [5, 2, 1] }, medium: { name: 'Medium', skill: [.98, 1.02], grip: 1.08, pow: 1.12, prize: [10, 5, 2] }, hard: { name: 'Hard', skill: [1.04, 1.07], grip: 1.19, pow: 1.35, prize: [15, 10, 5] } };
 let soloLaps = 3, soloDiff = 'easy';
 try { const l = parseInt(localStorage.getItem('murphy-laps'), 10); if (l >= 1 && l <= 10) soloLaps = l; const d = localStorage.getItem('murphy-diff'); if (DIFF[d]) soloDiff = d; } catch (e) {}
 
@@ -569,6 +570,50 @@ let fanBody, fanHead;
   fanBody.count = fanHead.count = fans.n; scene.add(fanBody, fanHead);
 }
 const fanDummy = new THREE.Object3D();
+// a simple cheering person: shirt, head, hair and two arms on shoulder pivots (used by the podium crowd and the flag wavers)
+const SKINS = [0xf1c7a5, 0xd9a47a, 0xa86b45, 0x7a4a2c, 0xffe0c4], SHIRTS = [0xe8202a, 0x2f80ed, 0xffd23f, 0x27ae60, 0xff7ac2, 0xff8a1f, 0x8e5cff, 0xffffff, 0x14212b];
+function buildPerson(shirt, skin, hair, afro) {
+  const p = new THREE.Group(), pick = a => a[Math.floor(Math.random() * a.length)];
+  shirt = shirt ?? pick(SHIRTS); skin = skin ?? pick(SKINS);
+  for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.16, .7, .16), lam(0x30363d)); l.position.set(sx * .12, .35, 0); p.add(l); }
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.5, .66, .3), lam(shirt)); body.position.y = 1.02; p.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), lam(skin)); head.position.y = 1.56; p.add(head);
+  if (afro) { const a = new THREE.Mesh(new THREE.IcosahedronGeometry(.38, 1), new THREE.MeshLambertMaterial({ color: afro, flatShading: true })); a.position.set(0, 1.72, -.06); p.add(a); for (let k = 0; k < 7; k++) { const q = new THREE.Mesh(new THREE.IcosahedronGeometry(.16, 0), new THREE.MeshLambertMaterial({ color: afro, flatShading: true })); const an = k / 7 * Math.PI * 2; q.position.set(Math.cos(an) * .32, 1.72 + Math.sin(an * 2) * .12, Math.sin(an) * .28 - .06); p.add(q); } }
+  else if (hair !== null) { const h = new THREE.Mesh(new THREE.SphereGeometry(.21, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), lam(hair ?? pick([0x2b1a10, 0x5a3a22, 0xf2d06b, 0x14212b, 0xb8bcc2, 0xc0392b]))); h.position.y = 1.6; p.add(h); }
+  for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.03, 6, 5), lam(0x1a1a1a)); e.position.set(sx * .07, 1.59, .18); p.add(e); }
+  const arms = [];
+  for (const sx of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(sx * .3, 1.3, 0); const a = new THREE.Mesh(new THREE.BoxGeometry(.13, .55, .13), lam(skin)); a.position.y = .26; piv.add(a); p.add(piv); arms.push(piv); }
+  p.userData.arms = arms; return p;
+}
+// flag wavers at the start line: pink afros and chequered flags, going wild when the race starts
+const WAVERS = [];
+{
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48; const g2 = cv.getContext('2d');
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) { g2.fillStyle = (x + y) & 1 ? '#14212b' : '#ffffff'; g2.fillRect(x * 64 / 6, y * 12, 64 / 6 + 1, 12); }
+  const flagM = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide });
+  const i = wi(4), ang = Math.atan2(tx[i], tz[i]);
+  for (const sd of [-1, 1]) {
+    const p = buildPerson(sd < 0 ? 0xe8202a : 0x14212b, 0xf1c7a5, null, 0xff5fc8);
+    const lat = sd * (Math.max(sd < 0 ? wallL[i] : wallR[i], HW + 3) + 1.6);
+    p.position.set(cx[i] + nx[i] * lat, 0, cz[i] + nz[i] * lat); p.rotation.y = ang - sd * Math.PI / 2; p.scale.setScalar(1.7);
+    const arm = p.userData.arms[sd < 0 ? 1 : 0]; // the arm nearest the track holds the flag
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 1.6, 6), lam(0xdddddd)); pole.position.y = 1.1; arm.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(.9, .6), flagM); flag.position.set(0, 1.6, .46); flag.rotation.y = Math.PI / 2; arm.add(flag);
+    scene.add(p); WAVERS.push({ p, arm, other: p.userData.arms[sd < 0 ? 0 : 1], ox: sd < 0 ? -1 : 1, flag, sd, ph: sd });
+  }
+}
+function updateWavers() {
+  const go = G.phase === 'race' && G.t < 6, ready = G.phase === 'count' || G.phase === 'roulette';
+  for (const w of WAVERS) {
+    const sp = go ? 13 : ready ? 0 : 3, amp = go ? .8 : ready ? .05 : .35;
+    // arms point up at rotation 0; ox is the outward direction of the flag arm, the other arm is the opposite
+    w.arm.rotation.z = w.ox * (ready ? .05 : .35) + Math.sin(T * sp + w.ph) * amp;
+    w.arm.rotation.x = Math.sin(T * sp * .5 + w.ph) * (go ? .4 : .1);
+    w.flag.rotation.x = Math.sin(T * (go ? 18 : 5) + w.ph) * .25;
+    w.other.rotation.z = -w.ox * (go ? .4 + Math.sin(T * 11) * .35 : 2.9);
+    w.p.position.y = go ? Math.abs(Math.sin(T * 9 + w.ph)) * .35 : 0;
+  }
+}
 function updateFans() {
   // everyone bounces; fans near a passing car go wild
   let hx = 1e9, hz = 1e9; if (me) { hx = me.x; hz = me.z; }
@@ -1984,6 +2029,7 @@ $('optLine').addEventListener('change', e => setLine(e.target.checked));
 $('optTC').addEventListener('change', e => { tcOn = e.target.checked; try { localStorage.setItem('spinout-tc', tcOn ? '1' : '0'); } catch (er) {} });
 function drawSetup() {
   $('sLaps').textContent = soloLaps;
+  const pz = DIFF[soloDiff].prize; $('sPrize').innerHTML = '<span class="coin">●</span> Win ' + pz[0] + ' · 2nd ' + pz[1] + ' · 3rd ' + pz[2];
   for (const b of document.querySelectorAll('#sDiff .chip')) b.classList.toggle('on', b.dataset.d === soloDiff);
 }
 function saveSetup() { try { localStorage.setItem('murphy-laps', soloLaps); localStorage.setItem('murphy-diff', soloDiff); } catch (e) {} drawSetup(); $('tagline').textContent = TRACKS[TRACK_ID].name + ' · ' + soloLaps + (soloLaps === 1 ? ' lap' : ' laps') + ' · ' + DIFF[soloDiff].name; }
@@ -2132,7 +2178,7 @@ function update(dt) {
     }
   }
   updateItems(dt); updateSprings(dt);
-  updateFans(); updateUnicorns(dt); updateBolts(dt); if (podium) updatePodium(dt);
+  updateFans(); updateWavers(); updateUnicorns(dt); updateBolts(dt); if (podium) updatePodium(dt);
   for (const t of WATER_TEX) t.offset.y += dt * 1.6;
   for (const [x, y, z, r] of SPLASH) if (Math.random() < .5) emit(x + rnd(-r, r), y, z + rnd(-r, r), rnd(-1.5, 1.5), rnd(2, 4.5), rnd(-1.5, 1.5), rnd(.4, .8), [.85, .95, 1]);
   updateParts(dt); updateBigParts(dt);
@@ -2150,7 +2196,7 @@ function finishMe() {
   const place = G.finishOrder.indexOf(me) + 1;
   msg(place === 1 ? 'You win!' : ord(place) + ' place', fmtT(me.finishT), 3);
   G.phase = 'done';
-  const prize = [10, 5, 2][place - 1] || 0;
+  const prize = DIFF[NET.active ? 'medium' : soloDiff].prize[place - 1] || 0; // party races pay the Medium amounts
   if (prize && !G.paid) { G.paid = true; COINS += prize; saveCoins(); drawTracks(); }
   G.prize = prize;
   setTimeout(showResults, 3200);
@@ -2205,7 +2251,14 @@ function buildPodium(top) {
   // a backdrop and flags
   const wall = new THREE.Mesh(new THREE.BoxGeometry(16, 6, .4), lam(0xe8202a)); wall.position.set(0, 3, -3.4); g.add(wall);
   for (const fx of [-7.5, 7.5]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 9, 6), lam(0xdddddd)); pole.position.set(fx, 4.5, -3); g.add(pole); }
-  podium = { g, lbls, criers, key: top.map(c => c && c.key).join() + '|' + (podiumRest || []).map(c => c.key).join(), t: 0 };
+  // a cheering crowd either side of the podium
+  const crowd = [];
+  for (let n = 0; n < 46; n++) {
+    const left = n % 2 === 0, x = left ? rnd(-19, -9.5) : rnd(16.5, 23), z = rnd(-2.5, 6.5);
+    const p = buildPerson(); p.scale.setScalar(1.55); p.position.set(x, 0, z); p.rotation.y = Math.atan2(-x * .6, 8 - z) + rnd(-.3, .3); g.add(p);
+    crowd.push({ p, ph: rnd(0, 6), sp: rnd(7, 11), hi: rnd(.2, .55) });
+  }
+  podium = { g, lbls, criers, crowd, key: top.map(c => c && c.key).join() + '|' + (podiumRest || []).map(c => c.key).join(), t: 0 };
 }
 const pv = new THREE.Vector3();
 function updatePodium(dt) {
@@ -2215,6 +2268,10 @@ function updatePodium(dt) {
     l.fig.rotation.y = Math.sin(T * 1.5 + l.k) * .35;
     pv.set(l.x, l.y, 0); podium.g.localToWorld(pv); pv.project(camera);
     l.el.style.left = ((pv.x + 1) / 2 * innerWidth) + 'px'; l.el.style.top = ((1 - pv.y) / 2 * innerHeight) + 'px'; l.el.hidden = pv.z > 1;
+  }
+  for (const f of podium.crowd) { // jump, wave both arms
+    const j = Math.abs(Math.sin(T * f.sp * .5 + f.ph)); f.p.position.y = j * f.hi;
+    const [l, r] = f.p.userData.arms; l.rotation.z = .4 + Math.sin(T * f.sp + f.ph) * .35; r.rotation.z = -.4 - Math.sin(T * f.sp + f.ph + 1) * .35;
   }
   for (const cr of podium.criers) {
     const d = cr.fig;
