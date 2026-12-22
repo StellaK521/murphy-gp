@@ -46,6 +46,13 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .btnrow{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .go.alt{background:#14212b;box-shadow:0 6px 0 #000,0 12px 30px rgba(0,0,0,.3)}
 .homebar .go.alt{font-size:34px;padding:16px 40px}
+#setup{left:50%;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100% - 24px));text-align:center}
+#setup .srow{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0}
+#setup .slbl{font:900 15px Nunito,system-ui,sans-serif;color:#5b6b75;text-transform:uppercase;letter-spacing:.06em}
+#setup .sbtn{width:46px;height:46px;border-radius:50%;border:2px solid #cbd5db;background:#f6f9fb;font:900 24px Nunito,system-ui,sans-serif;cursor:pointer;color:#14212b}
+#sLaps{font:900 34px Nunito,system-ui,sans-serif;min-width:50px}
+#sDiff .chip{background:#e3e9ed;color:#14212b;min-height:44px;padding:0 16px}#sDiff .chip.on{background:#fff;border-color:#e8202a}
+#sGo{width:100%;margin-top:8px}#sBack{margin-top:6px}
 #cust{left:auto;right:16px;bottom:auto;top:50%;transform:translateY(-50%);width:min(380px,calc(100% - 24px))}
 #cust h2{margin-bottom:2px}#cust h3{font:900 15px Nunito,system-ui,sans-serif;color:#5b6b75;margin:10px 0 2px;text-transform:uppercase;letter-spacing:.06em}
 .trow .ic{flex:none;width:40px;font-size:26px;text-align:center}
@@ -153,6 +160,14 @@ body.touch #touch{display:flex}
   <div id="charLbls"></div>
   <div class="charbar"><button id="charsDone" class="go">Done</button></div>
 </div>
+<div id="setup" class="panel" hidden>
+  <h2>Race</h2>
+  <div class="srow"><span class="slbl">Laps</span><button id="sMinus" class="sbtn" aria-label="Fewer laps">−</button><b id="sLaps">3</b><button id="sPlus" class="sbtn" aria-label="More laps">+</button></div>
+  <div class="srow"><span class="slbl">Computer drivers</span></div>
+  <div id="sDiff" class="srow"><button class="chip trk" data-d="easy">Easy</button><button class="chip trk" data-d="medium">Medium</button><button class="chip trk" data-d="hard">Hard</button></div>
+  <button id="sGo" class="go">Go!</button>
+  <button id="sBack" class="ghost">Back</button>
+</div>
 <div id="cust" class="panel" hidden>
   <h2>Customization</h2>
   <p class="tsub"><span class="coin">●</span> <span id="cCoins">0</span> coins · <span id="cWho"></span></p>
@@ -213,6 +228,10 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rnd = (a, b) => a + Math.random() * (b - a);
 let LAPS = 3;
+// solo race settings, chosen after pressing Race: number of laps and how fast the computer drivers are
+const DIFF = { easy: { name: 'Easy', skill: [.9, .97], grip: 1, pow: 1 }, medium: { name: 'Medium', skill: [.98, 1.02], grip: 1.08, pow: 1.12 }, hard: { name: 'Hard', skill: [1.09, 1.12], grip: 1.3, pow: 1.5 } };
+let soloLaps = 3, soloDiff = 'easy';
+try { const l = parseInt(localStorage.getItem('murphy-laps'), 10); if (l >= 1 && l <= 10) soloLaps = l; const d = localStorage.getItem('murphy-diff'); if (DIFF[d]) soloDiff = d; } catch (e) {}
 
 /* ================= Track ================= */
 // Circuit de Spa-Francorchamps, traced from its real layout (OpenStreetMap-derived outline), scaled to about 52%
@@ -281,7 +300,8 @@ function pickSpots(count, len, minGap, avoid) {
   for (const [, i] of cand) { if (out.length >= count) break; if (out.concat(avoid).every(j => gap(i, j) > minGap)) out.push(i); }
   return out.sort((a, b) => a - b);
 }
-const TUNNELS = pickSpots(3, 70, XOVER ? 250 : 320, XO_AV).map((i, k) => [i, i + [70, 58, 64][k]]), [TUN0, TUN1] = TUNNELS[0], TUNW = HW + KERB + 1.6;
+const LONG_N = 190, TUN_LONG = pickSpots(1, LONG_N, 0, XO_AV)[0]; // one long tunnel under a mountain
+const TUNNELS = [[TUN_LONG, TUN_LONG + LONG_N], ...pickSpots(2, 64, XOVER ? 250 : 300, XO_AV.concat([TUN_LONG, TUN_LONG + LONG_N / 2, TUN_LONG + LONG_N])).map((i, k) => [i, i + [58, 64][k]])].sort((a, b) => a[0] - b[0]), [TUN0, TUN1] = TUNNELS[0], TUNW = HW + KERB + 1.6;
 const inTunnel = i => TUNNELS.some(([a, b]) => wi(i - a) <= b - a);
 for (const [a, b] of TUNNELS) for (let i = a - 3; i <= b + 3; i++) { wallL[wi(i)] = TUNW; wallR[wi(i)] = TUNW; }
 const RAMP_N = 7, RAMP_H = 1.35;
@@ -316,6 +336,20 @@ const BERM_W = 6, BERM_H = 3.2, BERMS = [];
     BERMS.push({ i0: wi(i0), n, side: -sg }); // turning right (sg>0): the outside is the left
   }
   for (const B of BERMS) for (let k = 0; k <= B.n; k++) { const i = wi(B.i0 + k); if (B.side > 0) wallR[i] = HW + BERM_W; else wallL[i] = HW + BERM_W; }
+}
+// springs: obstacles on the road that fire you into the air and scrub off speed. Same spots for everyone
+const SPRINGS = [];
+{
+  let sd = 2166136261; for (const ch of TRACK_ID) sd = Math.imul(sd ^ ch.charCodeAt(0), 16777619); sd >>>= 0;
+  const rng = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+  const near = (i, j, r) => { const g = Math.abs(wi(i - j)); return Math.min(g, N - g) < r; };
+  for (let k = 0; k < 7; k++) {
+    for (let t = 0; t < 12; t++) {
+      const i = wi(Math.floor((k + .3 + rng() * .4) / 7 * N)), lat = (rng() * 2 - 1) * (HW - 2.2);
+      if (i > N - 140 || i < 60 || inTunnel(i) || inTunnel(i + 12) || inTunnel(i - 12) || BRIDGES.some(b => near(i, b.i0 + b.n / 2, b.n / 2 + 12)) || ramps.some(r => near(i, r.i0, 25)) || WATERFALLS.some(w => near(i, w.i0, 20)) || (XOVER && near(i, XOVER.lo, 20))) continue;
+      SPRINGS.push({ i, lat, x: cx[i] + nx[i] * lat, z: cz[i] + nz[i] * lat, t: 0 }); break;
+    }
+  }
 }
 function bermAt(i, lat) { // -> [height, lateral slope (up and outward), side] or null
   for (const B of BERMS) {
@@ -460,6 +494,7 @@ const rlMesh = (() => {
 function trackGap(x, z) { let m = 1e18; for (let i = 0; i < N; i += 6) m = Math.min(m, (x - cx[i]) ** 2 + (z - cz[i]) ** 2); return Math.sqrt(m); }
 const keepOut = []; // [x, z, r]: stands, the podium and lakes keep trees away
 for (const b of BRIDGES) if (b.river) for (let k = -70; k <= 70; k += 10) { const im = wi(b.i0 + b.n / 2); keepOut.push([b.river[0] + nx[im] * k, b.river[1] + nz[im] * k, 9]); }
+for (let i = TUN_LONG; i <= TUN_LONG + LONG_N; i += 6) keepOut.push([cx[wi(i)], cz[wi(i)], HW + 30]); // the mountain
 const blocked = (x, z, pad = 0) => keepOut.some(([kx, kz, r]) => (x - kx) ** 2 + (z - kz) ** 2 < (r + pad) ** 2);
 // the podium: a clear patch beside the main straight
 let POD = null;
@@ -633,6 +668,38 @@ for (let n = 0; n < 600 && FALLS.length < 3; n++) {
     scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
 }
+// spring meshes: a steel coil on a base plate with a red pad on top
+{
+  const pts = []; for (let k = 0; k <= 120; k++) { const a = k / 120 * Math.PI * 10; pts.push(new THREE.Vector3(Math.cos(a) * .55, .12 + k / 120 * .95, Math.sin(a) * .55)); }
+  const coilG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, .07, 6), coilM = new THREE.MeshLambertMaterial({ color: 0xc9d3dc });
+  for (const sp of SPRINGS) {
+    const g = new THREE.Group(); g.position.set(sp.x, 0, sp.z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(.95, 1.05, .14, 16), lam(0x4b5058)); base.position.y = .07; g.add(base);
+    const coil = new THREE.Mesh(coilG, coilM); g.add(coil);
+    const pad = new THREE.Group(); pad.position.y = 1.12; g.add(pad);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, .2, 18), lam(0xe8202a)); pad.add(top);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.62, .06, 6, 20), lam(0xffd23f)); ring.rotation.x = Math.PI / 2; ring.position.y = .11; pad.add(ring);
+    scene.add(g); sp.coil = coil; sp.pad = pad;
+  }
+}
+function updateSprings(dt) {
+  for (const sp of SPRINGS) {
+    for (const c of cars) {
+      if (c.y > 1.2 || (c.x - sp.x) ** 2 + (c.z - sp.z) ** 2 > 3.2) continue;
+      if (sp.t <= 0) sp.t = .5;
+      if (c.remote || c.air || (c.springCd || 0) > 0) continue;
+      c.springCd = 1.2;
+      if (c.shield > 0) { shieldBlock(c); continue; }
+      c.air = true; c.vy3 = 10.5; c.vx *= .5; c.vz *= .5; c.r *= .3;
+      for (let n = 0; n < 16; n++) emit(sp.x + rnd(-1, 1), 1, sp.z + rnd(-1, 1), rnd(-3, 3), rnd(2, 5), rnd(-3, 3), .5, SPARK);
+      if (c.human) { msg('Boing!', 'Watch out for springs', 1); shake = .4; }
+    }
+    if (sp.t > 0) sp.t = Math.max(0, sp.t - dt);
+    const f = sp.t > 0 ? Math.sin((.5 - sp.t) / .5 * Math.PI * 3) * (sp.t / .5) : 0; // boing: squash then wobble
+    sp.coil.scale.y = 1 + f * .5; sp.pad.position.y = .17 + .95 * (1 + f * .5);
+  }
+  for (const c of cars) if (c.springCd > 0) c.springCd -= dt;
+}
 // falling water: a streaky texture that scrolls downwards
 const WATER_TEX = [];
 function waterTex() {
@@ -723,7 +790,33 @@ for (const [TUN0, TUN1] of TUNNELS) {
   };
   const wallA = C3(0x8d96a0), wallB = C3(0x7c858f), roofC = C3(0x3a4049), hillA = C3(0x4fa046), hillB = C3(0x479a3f);
   tube(inner, TUN0, TUN1, null, (i, k) => k === 0 || k === inner.length - 2 ? ((i >> 2) & 1 ? wallA : wallB) : roofC);
-  tube(outer, TUN0, TUN1, null, i => (i >> 3) & 1 ? hillA : hillB);
+  if (TUN0 !== TUN_LONG) tube(outer, TUN0, TUN1, null, i => (i >> 3) & 1 ? hillA : hillB);
+  else { // the long tunnel goes under a mountain: the hill grows into a rocky, snowy ridge in the middle
+    const NU = 17, rockA = C3(0x8a8f96), rockB = C3(0x7d838b), snowC = C3(0xffffff), grassA = C3(0x4fa046);
+    const room = i => { let m = 1e9; for (let k = 0; k < N; k += 3) { const g = Math.abs(wi(k - i)); if (Math.min(g, N - g) < 12 || inTunnel(k)) continue; m = Math.min(m, Math.hypot(cx[k] - cx[wi(i)], cz[k] - cz[wi(i)])); } return m - WALL - 4; };
+    const prof = i => {
+      const s2 = (i - TUN0) / (TUN1 - TUN0), env0 = Math.min(1, Math.min(s2, 1 - s2) / .28), env = env0 * env0 * (3 - 2 * env0);
+      const e = Math.min(env, Math.max(0, (room(i) - W - 16) / 54)), out = [];
+      for (let k = 0; k < NU; k++) {
+        const u = 1 - 2 * k / (NU - 1), au = Math.abs(u);
+        const hs = 9.6 * (1 - au ** 2.2), hb = 44 * (1 - au) ** 1.25 * (1 + .12 * Math.sin(i * .37 + k * 2.1));
+        out.push([u * (W + 16 + e * 56), Math.max(-.1, lerp(hs, hb, e))]);
+      }
+      return out;
+    };
+    const pos = [], cl = [], P = [];
+    for (let i = TUN0; i <= TUN1; i++) P.push(prof(i));
+    for (let i = TUN0; i < TUN1; i++) {
+      const a = wi(i), b = wi(i + 1), pa = P[i - TUN0], pb = P[i + 1 - TUN0], Q = (s3, l, y) => [cx[s3] + nx[s3] * l, y, cz[s3] + nz[s3] * l];
+      for (let k = 0; k < NU - 1; k++) {
+        pos.push(...Q(a, pa[k][0], pa[k][1]), ...Q(b, pb[k][0], pb[k][1]), ...Q(b, pb[k + 1][0], pb[k + 1][1]), ...Q(a, pa[k][0], pa[k][1]), ...Q(b, pb[k + 1][0], pb[k + 1][1]), ...Q(a, pa[k + 1][0], pa[k + 1][1]));
+        const y = (pa[k][1] + pa[k + 1][1]) / 2, c = y > 32 ? snowC : y > 11 ? ((i >> 2) + k) & 1 ? rockA : rockB : grassA;
+        for (let n = 0; n < 6; n++) cl.push(...c);
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.computeVertexNormals();
+    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true })));
+  }
   // portals: a stone face between the inner arch and the hill at each end
   const stone = new THREE.MeshLambertMaterial({ color: 0xb9a68a, side: THREE.DoubleSide });
   for (const i of [TUN0, TUN1]) {
@@ -992,7 +1085,7 @@ function groundStep(c, dt) {
   let vx = c.vx * sn + c.vz * cs, vy = c.vx * cs - c.vz * sn; // forward, left
   const sp = Math.hypot(vx, vy);
   const surf = SURF[surfaceAt(c.idx, c.lat)];
-  const mu = MU * surf.mu * (c.slick > 0 ? .28 : 1) * (c.quake > 0 ? .55 : 1);
+  const mu = MU * (c.grip || 1) * surf.mu * (c.slick > 0 ? .28 : 1) * (c.quake > 0 ? .55 : 1);
   let thr = c.thr, brk = c.brk, steer = c.steer;
   if (c.spin > 0) { thr = 0; brk = .25; steer = 0; }
   const delta = -steer * maxSteer(sp); // steer right (+) turns right = negative yaw
@@ -1004,8 +1097,8 @@ function groundStep(c, dt) {
   const boosting = c.boost > 0;
   if (c.human && brk > .05 && vx < .8 && thr < .05) Fdrive = -brk * 3800;               // reverse
   else {
-    Fdrive = thr * Math.min(FMAX * (boosting ? 1.4 : 1), PWR * (boosting ? 2.2 : 1) / Math.max(sp, 1));
-    if (vx > .3) { Fbf = -brk * BRK * .7; Fbr = -brk * BRK * .3; }
+    Fdrive = thr * (c.pow || 1) * Math.min(FMAX * (boosting ? 1.4 : 1), PWR * (boosting ? 2.2 : 1) / Math.max(sp, 1));
+    if (vx > .3) { Fbf = -brk * BRK * .7 * (c.grip || 1); Fbr = -brk * BRK * .3 * (c.grip || 1); }
     else if (vx < -.3) { Fbf = brk * 0; }
   }
   if (vx < -.3 && thr > .05) { Fbf = thr * BRK * .3; Fbr = thr * BRK * .2; Fdrive = 0; }
@@ -1525,7 +1618,7 @@ function newCar(type, name, slot, human, driver, cos) {
   const vis = buildCar(type, driver, cos);
   const c = { type, name, human, vis, driver, cos, trail: human ? myTrail : null, idx: i, x: cx[i] + nx[i] * lat, z: cz[i] + nz[i] * lat, psi: Math.atan2(tx[i], tz[i]), vx: 0, vz: 0, r: 0, ax: 0,
     thr: 0, brk: 0, steer: 0, lat, lap: 0, prog: 0, lastIdx: i, half: true, finished: false, finishT: 0, item: null, roul: 0, boost: 0, spin: 0, slick: 0,
-    fyr: 0, slipR: 0, slipF: 0, wheelspin: 0, speed: 0, delta: 0, tc: human ? tcOn : true, skill: rnd(.9, .97), bias: 0, biasT: 0, aiItemT: rnd(1, 3),
+    fyr: 0, slipR: 0, slipF: 0, wheelspin: 0, speed: 0, delta: 0, tc: human ? tcOn : true, skill: rnd(.9, .97), grip: 1, pow: 1, bias: 0, biasT: 0, aiItemT: rnd(1, 3),
     lapStart: 0, lastLap: 0, bestLap: 0, wheelRot: 0, hit: 0, key: 'local:' + slot, remote: false, y: 0, vy3: 0, air: false, float: 0, quake: 0, liftT: 0, lift: 0 };
   locate(c); c.prog = dist[c.idx] - TLEN;
   return c;
@@ -1538,6 +1631,10 @@ function clearRace() {
   for (const b of boxes) { b.t = 0; b.m.visible = true; }
   cars = []; clearPodium();
 }
+function applyDiff() { // computer drivers get more grip, power and confidence on harder levels
+  const D = DIFF[soloDiff] || DIFF.easy;
+  for (const c of cars) if (!c.human && !c.remote) { c.skill = rnd(D.skill[0], D.skill[1]); c.grip = D.grip; c.pow = D.pow; }
+}
 function setupRace() {
   clearRace();
   // six different cars, six different drivers: you get the driver you picked
@@ -1549,13 +1646,13 @@ function setupRace() {
   }
   me = cars[mySlot];
   G.finishOrder = []; G.paid = false; G.prize = 0;
-  NET.active = false; LAPS = 3;
+  NET.active = false; LAPS = soloLaps; applyDiff();
   layoutPickups(Math.floor(Math.random() * 2 ** 31));
 }
 function startRace() {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   setupRace();
-  show('home', false); show('end', false); show('trails', false); show('cust', false); clearShowcase();
+  show('home', false); show('end', false); show('trails', false); show('cust', false); show('setup', false); clearShowcase();
   G.phase = 'roulette'; G.t = 0;
   show('roul', true);
 }
@@ -1564,6 +1661,7 @@ function restartRace() {
   const keep = cars.map(c => [c.type, c.name, c.human, c.driver, c.cos]);
   clearRace();
   keep.forEach(([type, name, human, drv, cs], s) => cars.push(newCar(type, name, s, human, drv, cs)));
+  if (!NET.active) applyDiff();
   me = cars.find(c => c.human); G.finishOrder = []; G.paid = false; G.prize = 0; G.t = 0; hud();
   show('end', false); $('msg').textContent = ''; $('feed').textContent = '';
   beginCountdown();
@@ -1815,12 +1913,12 @@ function setupPartyRace(st) {
     if (!DRIVERS.includes(drv)) drv = DRIVERS[slot % 6];
     const mine = owner === NET.id, human = mine && key === NET.id + ':me';
     const c = newCar(type, human ? 'You' : String(name).slice(0, 12), slot, human, drv, cosObj(cs));
-    c.key = key; c.remote = !mine; c.peer = owner; if (!human) c.trail = TRAILS[trl] ? trl : null;
+    c.key = key; c.remote = !mine; c.peer = owner; if (mine && !human) { const D = DIFF[soloDiff]; c.skill = rnd(D.skill[0], D.skill[1]); c.grip = D.grip; c.pow = D.pow; } if (!human) c.trail = TRAILS[trl] ? trl : null;
     cars.push(c);
   });
   me = cars.find(c => c.human) || cars[0];
   G.finishOrder = []; G.paid = false; G.prize = 0;
-  for (const id of ['home', 'party', 'end', 'trails', 'cust']) show(id, false);
+  for (const id of ['home', 'party', 'end', 'trails', 'cust', 'setup']) show(id, false);
   $('msg').textContent = ''; $('feed').textContent = '';
   G.phase = 'roulette'; G.t = 0; show('roul', true);
 }
@@ -1835,7 +1933,8 @@ function aiDrive(c, dt) {
     if (dp > 0 && dp < 9 && Math.abs(o.lat - (c.lat)) < 2.4) c.bias = clamp(c.bias + (o.lat > c.lat ? -1 : 1) * 2.5 * dt * 3, -3, 3);
   }
   const la = 7 + sp * .5, j = wi(c.idx + Math.round(la / DS));
-  const lat = clamp(off[j] + c.bias, -HW + 1, HW - 1);
+  let lat = clamp(off[j] + c.bias, -HW + 1, HW - 1);
+  for (const sp of SPRINGS) { const d = wi(sp.i - c.idx) * DS; if (d > -2 && d < 60 && Math.abs(clamp(off[sp.i] + c.bias, -HW + 1, HW - 1) - sp.lat) < 3.2 || (d > -2 && d < 25 && Math.abs(c.lat - sp.lat) < 3)) lat = clamp(sp.lat + (sp.lat > 0 ? -3.4 : 3.4), -HW + 1, HW - 1); }
   const px = cx[j] + nx[j] * lat - c.x, pz = cz[j] + nz[j] * lat - c.z;
   const fwd = px * sn + pz * cs, left = px * cs - pz * sn;
   const alpha = Math.atan2(left, fwd);
@@ -1876,14 +1975,24 @@ addEventListener('keydown', e => {
   if (k === 'line') setLine(!showLine);
   if (k === 'reset' && me && G.phase === 'race') resetCar(me);
   if (k === 'item' || k === 'reset' || k === 'cam' || k === 'line') {}
-  if ((k === 'enter') && G.phase === 'title' && $('party').hidden && $('trails').hidden && $('cust').hidden) startRace();
+  if ((k === 'enter') && G.phase === 'title' && $('party').hidden && $('trails').hidden && $('cust').hidden) { if ($('setup').hidden) { drawSetup(); show('setup', true); } else { show('setup', false); startRace(); } }
 });
 addEventListener('keyup', e => { const k = keymap[e.code]; if (k) K[k] = false; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; });
 function setLine(on) { showLine = on; rlMesh.visible = on; $('optLine').checked = on; try { localStorage.setItem('spinout-line', on ? '1' : '0'); } catch (e) {} }
 $('optLine').addEventListener('change', e => setLine(e.target.checked));
 $('optTC').addEventListener('change', e => { tcOn = e.target.checked; try { localStorage.setItem('spinout-tc', tcOn ? '1' : '0'); } catch (er) {} });
-$('go').addEventListener('click', startRace);
+function drawSetup() {
+  $('sLaps').textContent = soloLaps;
+  for (const b of document.querySelectorAll('#sDiff .chip')) b.classList.toggle('on', b.dataset.d === soloDiff);
+}
+function saveSetup() { try { localStorage.setItem('murphy-laps', soloLaps); localStorage.setItem('murphy-diff', soloDiff); } catch (e) {} drawSetup(); $('tagline').textContent = TRACKS[TRACK_ID].name + ' · ' + soloLaps + (soloLaps === 1 ? ' lap' : ' laps') + ' · ' + DIFF[soloDiff].name; }
+$('go').addEventListener('click', () => { show('trails', false); show('cust', false); drawSetup(); show('setup', true); });
+$('sMinus').addEventListener('click', () => { soloLaps = Math.max(1, soloLaps - 1); saveSetup(); });
+$('sPlus').addEventListener('click', () => { soloLaps = Math.min(10, soloLaps + 1); saveSetup(); });
+for (const b of document.querySelectorAll('#sDiff .chip')) b.addEventListener('click', () => { soloDiff = b.dataset.d; saveSetup(); });
+$('sGo').addEventListener('click', () => { show('setup', false); startRace(); });
+$('sBack').addEventListener('click', () => show('setup', false));
 $('again').addEventListener('click', () => NET.active ? hostStart(true) : startRace());
 $('restartEnd').addEventListener('click', () => NET.active ? hostStart(false) : restartRace());
 $('menu').addEventListener('click', () => { if (NET.active) { NET.active = false; NET.raceId = null; toTitle(); show('party', true); drawLobby(); } else toTitle(); });
@@ -1936,6 +2045,7 @@ function drawMap() {
     mctx.beginPath(); for (let i = 0; i <= N; i += 4) { const [x, y] = P(cx[wi(i)], cz[wi(i)]); i ? mctx.lineTo(x, y) : mctx.moveTo(x, y); } mctx.closePath(); mctx.strokeStyle = col; mctx.lineWidth = w; mctx.stroke();
   }
   mctx.strokeStyle = '#7c858f'; mctx.lineWidth = 7; for (const [TUN0, TUN1] of TUNNELS) { mctx.beginPath(); for (let i = TUN0; i <= TUN1; i += 2) { const [x, y] = P(cx[wi(i)], cz[wi(i)]); i === TUN0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y); } mctx.stroke(); }
+  mctx.fillStyle = '#ffd23f'; for (const sp of SPRINGS) { const [x, y] = P(sp.x, sp.z); mctx.beginPath(); mctx.arc(x, y, 4, 0, 7); mctx.fill(); }
   mctx.strokeStyle = '#e8202a'; mctx.lineWidth = 6; for (const B of BERMS) { mctx.beginPath(); for (let k = 0; k <= B.n; k += 3) { const i = wi(B.i0 + k), [x, y] = P(cx[i] + nx[i] * B.side * 12, cz[i] + nz[i] * B.side * 12); k === 0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y); } mctx.stroke(); }
   mctx.strokeStyle = '#3fa7d6'; mctx.lineWidth = 8; for (const b of BRIDGES) { mctx.beginPath(); for (let i = b.i0; i <= b.i0 + b.n; i += 3) { const [x, y] = P(cx[wi(i)], cz[wi(i)]); i === b.i0 ? mctx.moveTo(x, y) : mctx.lineTo(x, y); } mctx.stroke(); }
   mctx.fillStyle = '#ffb000'; for (const r of ramps) { const [x, y] = P(cx[r.i0], cz[r.i0]); mctx.fillRect(x - 3, y - 3, 6, 6); }
@@ -2021,7 +2131,7 @@ function update(dt) {
       if (rv < 0) { const j = -rv * .8 / 2; if (!A.remote) { A.vx -= ux * j * wa; A.vz -= uz * j * wa; } if (!Bc.remote) { Bc.vx += ux * j * wb; Bc.vz += uz * j * wb; } A.r += rnd(-.4, .4); Bc.r += rnd(-.4, .4); if (A.human || Bc.human) shake = Math.max(shake, .2); }
     }
   }
-  updateItems(dt);
+  updateItems(dt); updateSprings(dt);
   updateFans(); updateUnicorns(dt); updateBolts(dt); if (podium) updatePodium(dt);
   for (const t of WATER_TEX) t.offset.y += dt * 1.6;
   for (const [x, y, z, r] of SPLASH) if (Math.random() < .5) emit(x + rnd(-r, r), y, z + rnd(-r, r), rnd(-1.5, 1.5), rnd(2, 4.5), rnd(-1.5, 1.5), rnd(.4, .8), [.85, .95, 1]);
@@ -2188,7 +2298,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-window.__spin = { stepCar, newCar, locate, G, get cars() { return cars; }, get me() { return me; }, K, startRace, update, vprof, off, N, TLEN, useItem, setLine, resetCar, ramps, TUN0, TUN1, TUNNELS, teleport, boxes, pads, itemFx, finishMe, STANDS, fans, POD, LAKES, get laps() { return LAPS; }, BRIDGES, XOVER, BERMS, WATERFALLS, FALLS, bermAt, trk: { cx, cz, nx, nz, tx, tz }, get coins() { return COINS; } };
+window.__spin = { stepCar, newCar, locate, G, get cars() { return cars; }, get me() { return me; }, K, startRace, update, vprof, off, N, TLEN, useItem, setLine, resetCar, ramps, TUN0, TUN1, TUNNELS, teleport, boxes, pads, itemFx, finishMe, STANDS, fans, POD, LAKES, get laps() { return LAPS; }, BRIDGES, XOVER, BERMS, SPRINGS, WATERFALLS, FALLS, bermAt, trk: { cx, cz, nx, nz, tx, tz }, get coins() { return COINS; } };
 setInterval(() => { readNet(); sendState(false); }, 50); // network keeps running even when the tab is in the background
 // changing track rebuilds the whole world, so save the choice (and any party to rejoin) and reload
 let switching = false;
@@ -2270,7 +2380,7 @@ function drawTracks() {
     row.append(b);
   }
   $('coinN').textContent = COINS;
-  $('tagline').textContent = TRACKS[TRACK_ID].name + ' · 3 laps · 6 racers';
+  $('tagline').textContent = TRACKS[TRACK_ID].name + ' · ' + soloLaps + (soloLaps === 1 ? ' lap' : ' laps') + ' · ' + DIFF[soloDiff].name;
   $('pTrack').innerHTML = ''; for (const id in TRACKS) { if (!isUnlocked(id) && id !== TRACK_ID) continue; const o = document.createElement('option'); o.value = id; o.textContent = TRACKS[id].name; $('pTrack').append(o); } $('pTrack').value = TRACK_ID;
 }
 drawTracks();
